@@ -1,6 +1,8 @@
 # Specification decisions: Steuern-App v1
 
-Part of `docs/spec/README.md`. Awaiting the Main Operator's approval.
+Part of `docs/spec/README.md`.
+
+Specification approved by the Main Operator on 2026-12-13 as written, with its defaulted questions and copy. The approval also covers changing "No Hotwire Native app is planned" in Steuern's `CLAUDE.md` and `docs/spec.md`.
 
 ## Decisions
 
