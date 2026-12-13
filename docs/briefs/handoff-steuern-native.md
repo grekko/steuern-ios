@@ -8,43 +8,123 @@ The app shows Steuern's web UI through Hotwire Native and adds the Fällig-Widge
 
 ## Agreed with the Main Operator (do not reopen)
 
-The contract is `docs/spec/README.md`, section "Contract with Steuern", in `~/scm/steuern-ios`. Read it whole; the list below is its summary.
-
-- **The Main Operator approved** changing "No Hotwire Native app is planned" in Steuern's `CLAUDE.md` and `docs/spec.md` (2026-12-13, with the Specification). Both should now name the Steuern-App and `~/scm/steuern-ios`.
+- **The Main Operator approved** changing "No Hotwire Native app is planned" in Steuern's `CLAUDE.md` and `docs/spec.md` (2026-12-13, with the Specification). Both should now name the Steuern-App and `~/scm/steuern-ios` (`grekko/steuern-ios`).
 - **No push, no `/native/devices`, no APNs** in v1. Steuern keeps "No reminders or e-mails".
 - **`/api/v1/widget` uses the same `Uebersicht` model** as the home page, including its USt-VA planning (the Specification's open question 1, defaulted to yes). If Steuern sees a reason against it, say so in the Handback; don't change it silently.
-- **Builds on the NAS alignment**: Steuern ADR 0004, `internal_api.token` and `Api::BaseController#expected_token`. Land it after or with that branch.
+- **Builds on the NAS alignment**: Steuern ADR 0004, `internal_api.token` and `Api::BaseController#expected_token`. Land this after or with that branch.
+
+The contract below is copied whole from the Steuern-App's `docs/spec/README.md`, "Contract with Steuern". The app is built and checked against it, with a stub server.
+
+### Contract with Steuern
+
+The server side belongs to Project "Steuern". It goes there as one Handoff (Blueprint step 4) once this Specification is approved. It builds on Steuern's NAS alignment: ADR 0004 (`internal_api.token`, `Api::BaseController#expected_token`), branch `worktree-bring-steuern-in-line-with-the-7084` until merged.
+
+#### 1. Turbo on every page
+
+- Steuern's layout loads no JavaScript today. Hotwire Native reports `pageLoadFailed` on a page without `window.Turbo` (G-HNAV-1), so Turbo Drive has to load in `<head>` with `data-turbo-track: reload`. Steuern picks how: turbo-rails with importmap, or propshaft.
+- Every non-GET form ends in a redirect (303 after a DELETE), or in a 422 render on error, never a 200 render.
+  - Today `TabellenImportsController#create` renders `show` with 200. It needs a redirect to a result page, or another answer Turbo accepts.
+- The two delete buttons keep asking first. Their inline `onsubmit: confirm(…)` becomes `data-turbo-confirm`, which the app shows as a native alert.
+- Every page has a short `content_for :title`. In the native variant the title has no " · Steuern" suffix, because the native bar shows it.
+
+#### 2. The native variant
+
+- `before_action { request.variant = :native if hotwire_native_app? }`.
+- The app's user agent starts with `Steuern-App; app-version: <x.y.z>;`.
+- In the native variant the layout hides the top navigation's three links, because the native tabs replace them. The „Abmelden" button stays, at the end of `<main>`.
+- No other markup changes.
+
+#### 3. `GET /native/path_configuration/ios_v1.json`
+
+- Served from a controller, as the `rails-hotwire-native` Blueprint's `files/rails/` does.
+- Behind Cloudflare Access like every page. It skips Rails' login, so the shell can fetch it once the Access cookie is there (G-HNAV-9).
+- A Rails test pins the JSON.
+- The app bundles the same JSON as `App/path-configuration.json`.
+
+```json
+{ "settings": {},
+  "rules": [
+    { "patterns": [".*"], "properties": { "context": "default", "pull_to_refresh_enabled": true } },
+    { "patterns": ["/new$", "/edit$"], "properties": { "context": "modal", "pull_to_refresh_enabled": false } },
+    { "patterns": ["^/session"], "properties": { "context": "default", "pull_to_refresh_enabled": false } } ] }
+```
+
+Later rules win. The last rule keeps Steuern's login (`/session/new`) in its tab, so `/new$` doesn't open it as a sheet .
+
+The modal rule covers every form: Neues Jahr, Jahr bearbeiten, Neue Buchung, Buchung bearbeiten, Vorauszahlungsbescheid and Tabellen-Import.
+
+- **A form that saves closes its sheet and refreshes the page behind it.** These actions answer with `flash[:notice] = "…"` followed by `refresh_or_redirect_to <the list they redirect to today>`:
+  - `jahre#create`, `jahre#update` and `jahre#destroy`;
+  - `buchungen#create`, `buchungen#update` and `buchungen#destroy`;
+  - `vorauszahlungsbescheide#create`.
+
+  The 422 render on an error stays as it is. Three actions keep their plain redirect:
+  - `sessions#create`: the login isn't a sheet (the `^/session` rule);
+  - `tabellen_imports#create`: its result page shows in the import sheet, and the sheet's own links lead on (AB-4, AB-9);
+  - `buchungen#gebucht`: it posts from the list, not from a sheet (AB-7).
+
+  How and why:
+  - With the app's user agent, turbo-rails redirects to `/refresh_historical_location`. Hotwire Native then closes the sheet and reloads the page behind.
+  - A browser still gets today's redirect.
+  - Why: a plain redirect is fetched by the sheet's own web view, which uses up the flash. The page behind then reloads without its notice (seen on the simulator).
+  - Why `flash[:notice]` is set by hand: turbo-rails' own `notice:` option goes into the URL's query, which the app doesn't show.
+
+#### 4. `GET /api/v1/widget`: the Fällig-Widget's data
+
+- **Controller:** `Api::V1::WidgetController`. It answers only `GET` and is read-only.
+- **Token:** the controller names its own token, `widget_api.token` in the credentials (`config.x.widget_api.token`), through `expected_token`. This is `rails-nas-app/reference/api.md` rule 6.
+  - `internal_api.token` gets 401 here.
+  - `widget_api.token` gets 401 on every other API endpoint.
+  - 128 hex characters.
+- **Access:** behind the existing Service Auth application on `steuern.grekko.de/api` (Steuern ADR 0003). The Main Operator adds the iPhone's own service token, `steuern iphone-widget`, to its policy. The Mac's service token stays the Mac's.
+- **Data:** the same `Uebersicht` model as the home page and `/api/v1/uebersicht`, so the widget never shows different figures from the Übersicht. That includes its planning of the coming USt-VA Buchungen (the Specification's open question 1, defaulted to yes).
+- **Logging:** the answer is never logged and Sentry gets no body (ADR 0003, decision 1). The endpoint takes no parameters.
+
+```json
+{ "generated_at": "2030-01-15T17:04:00+01:00",
+  "bis": "2030-04-15",
+  "summe": "2150.5",
+  "anzahl": 4,
+  "ohne_betrag": 1,
+  "naechste": [
+    { "id": 7, "art": "ust_va", "art_label": "USt-VA", "zeitraum": "2029/11", "faelligkeit": "2030-01-10", "betrag": "410.0" },
+    { "id": 8, "art": "ust_va", "art_label": "USt-VA", "zeitraum": "2029/12", "faelligkeit": "2030-02-10", "betrag": null } ] }
+```
+
+- `naechste` holds the first 5 of the Übersicht's Offene Buchungen, in its order (by Fälligkeit). `anzahl` counts all of them.
+- `summe` and `ohne_betrag` are the Übersicht's own figures.
+- Amounts are exact decimal strings (Steuern ADR 0004); dates are ISO 8601; `generated_at` is in Europe/Berlin.
+- 401 without a body for a missing or wrong token, 429 over the rate limit.
+
+#### 5. Setup, docs and tests on Steuern's side
+
+- Tests:
+  - the widget endpoint's 401 for no token, the internal token and a wrong one, and the 200 shape;
+  - the widget token's 401 on another endpoint;
+  - the path configuration's JSON;
+  - every page answers 200 with the Hotwire Native user agent (`native_test.rb`).
+- `docs/api.md` names the Mac's Keychain item `steuern-widget-api-token` and the dashboard name of the iPhone's service token (`steuern iphone-widget`), never a value (`rails-nas-app/reference/api.md`, Setup).
+- Steuern's `CLAUDE.md` and `docs/spec.md` both say "No Hotwire Native app is planned". Both change to name the Steuern-App and this repo. Changing that `CLAUDE.md` line is the Main Operator's to approve: it comes with this Specification's approval.
+- An ADR for Turbo and the native app, and the glossary term Steuern-App, pointing here.
+
+#### What the app sends and expects
+
+- **The web view:** the app's user agent and Steuern's own session cookie, kept for good (`cookies.signed.permanent`), plus Access's `CF_Authorization`. No `/native/*` writes, no device registration, no push payloads.
+- **The widget:** only `GET /api/v1/widget` with `Authorization: Bearer <widget_api.token>`, `CF-Access-Client-Id` and `CF-Access-Client-Secret`.
 
 ## Work
 
-1. **Turbo Drive on every page**, loaded in `<head>` with `data-turbo-track: reload`. Hotwire Native reports `pageLoadFailed` on a page without `window.Turbo`. How it loads is Steuern's to pick: turbo-rails with importmap, or propshaft.
-   - Every non-GET form ends in a redirect (303 after a DELETE), or in a 422 render on error. `TabellenImportsController#create` renders `show` with 200 today and must change. Keep the Probelauf and the result page as they are for the browser.
-   - The two delete buttons' inline `onsubmit: confirm(…)` becomes `data-turbo-confirm` with the same text.
-   - Every page has a short `content_for :title`. In the native variant the title has no " · Steuern" suffix.
-2. **The native variant:** `before_action { request.variant = :native if hotwire_native_app? }` (turbo-rails).
-   - The app's user agent starts with `Steuern-App; app-version: <x.y.z>;`.
-   - In the native variant the layout hides the top navigation's three links. „Abmelden" stays, at the end of `<main>`.
-   - **Forms opened as sheets** (every `new` and `edit` page): each create, update and destroy they post to answers with `flash[:notice] = "…"` and then `refresh_or_redirect_to <the list path it redirects to today>`. The 422 render on an error stays. The browser gets the same redirect as today. Why: the contract's section 3. The `notice:` option of turbo-rails goes into the URL's query, so set the flash by hand. Test both user agents.
-3. **`GET /native/path_configuration/ios_v1.json`**, served from a controller.
-   - It skips Rails' login, so the app can fetch it before signing in; it stays behind Access like every page.
-   - The JSON is the contract's section 3, and a test pins it.
-   - The Blueprint's `~/.claude/skills/rails-hotwire-native/files/rails/` has the controller, the routes and `native_test.rb`.
-4. **`GET /api/v1/widget`** (contract section 4): `Api::V1::WidgetController`, `GET` only.
-   - **Token:** its own `widget_api.token` from the credentials (`config.x.widget_api.token`, through `expected_token`), as `rails-nas-app/reference/api.md` rule 6 says. In tests, a fixed token in `config/environments/test.rb`.
-   - **Answer:** `generated_at`, `bis`, `summe`, `anzahl`, `ohne_betrag`, and `naechste` (the first 5 of the Übersicht's Offene Buchungen, each with `id`, `art`, `art_label`, `zeitraum`, `faelligkeit`, `betrag`).
-   - **Format:** amounts as exact decimal strings, dates in ISO 8601.
-   - **Privacy:** the answer is never logged.
-   - The internal token gets 401 here, and the widget token gets 401 everywhere else.
-5. **Tests:**
+1. Sections 1 to 5 above.
+2. **Tests:**
    - every page answers 200 with the Hotwire Native user agent (`native_test.rb`);
    - the path configuration's JSON;
    - the widget endpoint's 401 for no token, the internal token and a wrong one, and its 200 shape;
    - the widget token's 401 on another endpoint;
    - the import's redirect;
-   - each sheet form's answer with and without the app's user agent.
-6. **Docs:**
+   - each sheet action's answer, with and without the app's user agent.
+3. **Docs:**
    - an ADR for Turbo and the native app;
-   - the glossary term Steuern-App, pointing to `~/scm/steuern-ios`;
+   - the glossary term Steuern-App;
    - `docs/api.md` names the widget endpoint, the Mac's Keychain item `steuern-widget-api-token`, and the iPhone's service token by its dashboard name, `steuern iphone-widget`, never a value.
 
 ## Setup (Main Operator; the values never pass through a chat)

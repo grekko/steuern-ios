@@ -66,4 +66,7 @@ Run against the stub. Spec IDs: `docs/spec/browse.md` and `docs/spec/widget.md`.
 
 ## Last run
 
-2026-12-13, iPhone 17, iOS 27.0, `bin/stub-server`: AB-1, AB-3, AB-4, AB-6 (sheet, save with its notice), AB-13, AB-15, AB-16, FW-1 (small), FW-2 (medium), FW-3, FW-4, FW-9, FW-10, FW-11 and FW-12 passed. Not run on the simulator: AB-2, AB-7, AB-8, AB-9, AB-10, AB-11, AB-12, FW-5, FW-7 and FW-13; the Kit tests cover FW-5 and FW-7's classification.
+2026-12-13, iPhone 17, iOS 27.0, `bin/stub-server`.
+
+- **Passed:** AB-1, AB-2 (quit and relaunch, no login; the log shows „CF_Authorization kept until …"), AB-3, AB-4, AB-6 (sheet, save and delete with their notices), AB-8 (native alert; „Cancel"/„OK" because the simulator runs in English), AB-11, AB-13, AB-15, AB-16, FW-1 (small), FW-2 (medium), FW-3, FW-4, FW-9, FW-10, FW-11 and FW-12.
+- **Not run on the simulator:** AB-7, AB-9, AB-10, AB-12, FW-5, FW-7 and FW-13. The Kit tests cover FW-5's text and FW-7's classification.

@@ -67,7 +67,17 @@ Later rules win. The last rule keeps Steuern's login (`/session/new`) in its tab
 
 The modal rule covers every form: Neues Jahr, Jahr bearbeiten, Neue Buchung, Buchung bearbeiten, Vorauszahlungsbescheid and Tabellen-Import.
 
-- **A form that saves closes its sheet and refreshes the page behind it.** Each create, update and destroy reached from those forms answers with `flash[:notice] = "…"` followed by `refresh_or_redirect_to <the list it redirects to today>`; the 422 render on an error stays as it is.
+- **A form that saves closes its sheet and refreshes the page behind it.** These actions answer with `flash[:notice] = "…"` followed by `refresh_or_redirect_to <the list they redirect to today>`:
+  - `jahre#create`, `jahre#update` and `jahre#destroy`;
+  - `buchungen#create`, `buchungen#update` and `buchungen#destroy`;
+  - `vorauszahlungsbescheide#create`.
+
+  The 422 render on an error stays as it is. Three actions keep their plain redirect:
+  - `sessions#create`: the login isn't a sheet (the `^/session` rule);
+  - `tabellen_imports#create`: its result page shows in the import sheet, and the sheet's own links lead on (AB-4, AB-9);
+  - `buchungen#gebucht`: it posts from the list, not from a sheet (AB-7).
+
+  How and why:
   - With the app's user agent, turbo-rails redirects to `/refresh_historical_location`. Hotwire Native then closes the sheet and reloads the page behind.
   - A browser still gets today's redirect.
   - Why: a plain redirect is fetched by the sheet's own web view, which uses up the flash. The page behind then reloads without its notice (seen on the simulator, `decisions.md`, correction 3).
