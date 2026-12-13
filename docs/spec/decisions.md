@@ -1,0 +1,34 @@
+# Specification decisions: Steuern-App v1
+
+Part of `docs/spec/README.md`. Awaiting the Main Operator's approval.
+
+## Decisions
+
+1. **Hotwire Native iOS, latest release via SPM**, pinned exactly. Checked at the start of Implementation on GitHub `hotwired/hotwire-native-ios`.
+2. **Targets:**
+   - the app `de.grekko.steuern-ios`, display name "Steuern", iPhone only (`TARGETED_DEVICE_FAMILY 1`);
+   - one WidgetKit extension `de.grekko.steuern-ios.FaelligWidget`, folder `FaelligWidget/`.
+3. **`Packages/SteuernKit`** holds everything that is not UIKit, WebKit or WidgetKit glue, test-first:
+   - which tab a path belongs to;
+   - the widget's request, answer classification, formatting and overdue rule;
+   - parsing the pasted Widget-Zugang;
+   - cookie expiry from the `CF_Authorization` JWT.
+4. **Tabs:** three fixed native tabs (`HotwireTabBarController`), not read from the page. Steuern's navigation has had the same three links since Stage 1. A fourth page would need an app release, which is acceptable for this one-user app.
+5. **Debug only:**
+   - base URL from `defaults write de.grekko.steuern-ios baseURL …`;
+   - the widget's base URL from the build setting `STEUERN_BASE_URL`;
+   - `bin/stub-server` (Python stdlib), which plays steuern.grekko.de: Turbo pages with made-up figures, Access, Steuern's login, the path configuration and `/api/v1/widget`.
+6. **Build number** `git rev-list --count HEAD`, version 1.0. `ITSAppUsesNonExemptEncryption NO`.
+7. **App icon:** a simple Icon Composer icon (`App/AppIcon.icon`): a white „§" on a dark blue gradient. The Main Operator may ask for another.
+8. **No analytics and no crash reporting** beyond TestFlight's.
+9. **No push entitlement** in v1 (open question 2): no `aps-environment`, and no APNs key for Steuern.
+
+## Open questions, defaulted to the recommendation
+
+1. **Does `/api/v1/widget` plan the coming USt-VA Buchungen, as the Übersicht does?** Default: yes. It uses the same `Uebersicht` model, so the widget and the Übersicht always agree.
+   - The planning only creates the empty USt-VA rows the next page visit would create anyway, so the widget token changes nothing the Main Operator entered.
+   - The alternative is a pure read that skips the planning. Its cost: until a page is opened, the widget can miss a USt-VA due in the window.
+2. **Push (a reminder some days before a Fälligkeit, or for a USt-VA still without a Betrag)?** Not in v1. Steuern's own spec has "No reminders or e-mails: the Finanzamt debits by direct debit; the Übersicht shows what is coming". The widget covers that.
+3. **Live Activities?** None. Nothing in Steuern runs over minutes or hours.
+4. **Lock Screen widget (`accessoryRectangular`: the next Fälligkeit) or Lock Screen actions?** Not in v1. The amounts would sit on the Lock Screen, and there is no action worth a Face ID prompt there. Adding it later is a small change to the same widget.
+5. **iPad?** Not in v1. depot-ios added iPad later (its ADR 0005), and the same can happen here.

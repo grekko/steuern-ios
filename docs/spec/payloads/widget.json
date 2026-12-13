@@ -1,0 +1,13 @@
+{
+  "generated_at": "2030-01-15T17:04:00+01:00",
+  "bis": "2030-04-15",
+  "summe": "2150.5",
+  "anzahl": 4,
+  "ohne_betrag": 1,
+  "naechste": [
+    { "id": 7, "art": "ust_va", "art_label": "USt-VA", "zeitraum": "2029/11", "faelligkeit": "2030-01-10", "betrag": "410.0" },
+    { "id": 8, "art": "ust_va", "art_label": "USt-VA", "zeitraum": "2029/12", "faelligkeit": "2030-02-10", "betrag": null },
+    { "id": 11, "art": "erstattung", "art_label": "Erstattung", "zeitraum": "2028", "faelligkeit": "2030-02-20", "betrag": "-250.0" },
+    { "id": 12, "art": "est_vorauszahlung", "art_label": "ESt-Vorauszahlung", "zeitraum": "2030/Q1", "faelligkeit": "2030-03-10", "betrag": "1990.5" }
+  ]
+}
