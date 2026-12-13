@@ -39,18 +39,19 @@ The answer and its rules are in `README.md`, "Contract with Steuern", section 4.
 
 ## Acceptance criteria
 
-- **FW-1** Given the Widget-Zugang is right and an answer arrives, then the small widget shows four lines, in this order:
+- **FW-1** Given the Widget-Zugang is right and an answer arrives, then the small widget shows five lines, in this order:
   1. `widget.faellig_bis` with `bis` („Fällig bis 15.04."), 11 pt, muted;
   2. `summe`, 20 pt semibold, shrinking to 70 % at most;
   3. „4 offen · 1 ohne Betrag" (`widget.offen`, plus `widget.ohne_betrag` only when `ohne_betrag` > 0), 11 pt;
-  4. the first Buchung: „USt-VA 2029/11 · 10.01.", 11 pt, cut with „…" when too long.
+  4. the first Buchung's label, „USt-VA 2029/11", 11 pt, cut with „…" when too long;
+  5. its Fälligkeit („10.01.") or „überfällig", 11 pt, never cut.
 
   A footer shows the time of `generated_at` (FW-6).
 - **FW-2** Given the same answer, then the medium widget shows:
   - a header: `widget.faellig_bis` on the left and `summe` on the right, 15 pt semibold;
   - up to three rows, one per Buchung: „USt-VA 2029/11" on the left; the Fälligkeit and the Betrag (or „Betrag offen") on the right, in right-aligned columns;
   - a footer: `widget.weitere` when `anzahl` > 3, and `widget.ohne_betrag` when > 0, on the left; the time (FW-6) on the right.
-- **FW-3** Given a Buchung whose Fälligkeit is before today (device time zone), then its date shows „überfällig" in orange instead of the date, in both sizes. On the small widget the first line reads „USt-VA 2029/11 · überfällig".
+- **FW-3** Given a Buchung whose Fälligkeit is before today (device time zone), then its date shows „überfällig" in orange instead of the date, in both sizes. On the small widget its own line reads „überfällig".
 - **FW-4** Given a Buchung with a negative Betrag (an Erstattung), then its Betrag is cyan with the „−" sign. A positive Betrag is in the plain text colour. Neither is ever green or red.
 - **FW-5** Given an answer with `anzahl` 0, then both sizes show `widget.nichts_faellig` with `bis` („Nichts fällig bis 15.04.") and the time.
 - **FW-6** Given an answer, then the footer's time is `generated_at` in the device's time zone: „17:04" when that is today, else „14.01. 17:04".

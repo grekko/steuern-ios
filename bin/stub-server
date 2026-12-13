@@ -9,7 +9,8 @@ Every figure is made up (AGENTS.md, Privacy).
 - http://localhost:<port> plays Steuern with Turbo Drive, as the Handoff contract has it (docs/spec/README.md,
   "Contract with Steuern"): Übersicht `/` („Zum Finanzamt"), Jahre `/jahre` (each Jahr links its form, „Neues Jahr",
   „Tabellen-Import"), Finanzamt `/finanzamt` („Gebucht" on an offene Buchung, „Bearbeiten", „Neue Buchung",
-  „Vorauszahlungsbescheid"). Every form (`…/new`, `…/edit`) saves with a 303 back to its list and a flash notice; a
+  „Vorauszahlungsbescheid"). Every form (`…/new`, `…/edit`) saves with a flash notice and a 303 back to its list, or,
+  for the app's user agent, to `/refresh_historical_location` (turbo-rails' `refresh_or_redirect_to`); a
   field „fehler" filled in answers 422 with the form and an error. „Löschen" carries `data-turbo-confirm`. The import
   (`/import/new`, two file fields) redirects to `/import`, which links „Jahre" and „Finanzamt". `/kaputt` answers 500
   on every other request, to fail a visit and heal it with „Erneut versuchen".
@@ -218,6 +219,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.html("Import-Ergebnis", '<p>Probelauf: 2 Jahre, 12 Buchungen würden angelegt.</p>'
                                                 '<p><a href="/import/new">Noch einmal</a> <a href="/jahre">Jahre</a> '
                                                 '<a href="/finanzamt">Finanzamt</a></p>')
+        if url.path == "/refresh_historical_location":  # turbo-rails' Turbo::Native::NavigationController: no flash read
+            return self.send(200, b"Refreshing\xe2\x80\xa6")
         if url.path == "/kaputt":
             kaputt[0] += 1
             if kaputt[0] % 2:
@@ -259,11 +262,11 @@ class Handler(BaseHTTPRequestHandler):
         title, action, names, delete, back = target
         if fields.get("_method") == "delete":
             flash.append("Gelöscht.")
-            return self.redirect(back)
+            return self.redirect("/refresh_historical_location" if self.native else back)
         if fields.get("fehler"):
             return self.html(title, form(action, names, delete, back), 422, "Fehler: bitte prüfen.")
         flash.append("Gespeichert.")
-        return self.redirect(back)
+        return self.redirect("/refresh_historical_location" if self.native else back)
 
 
 server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
@@ -305,7 +308,9 @@ if SELF_TEST:
         status, _, body = call("/finanzamt", "POST", b"fehler=x", cookie)
         check(status == 422, "422 form")
         status, headers, _ = call("/finanzamt", "POST", b"betrag=1", cookie)
-        check(status == 303 and headers["Location"] == "/finanzamt", "form saves")
+        check(status == 303 and headers["Location"] == "/refresh_historical_location", "form saves (native)")
+        status, headers, _ = call("/finanzamt", "POST", b"betrag=1", {**cookie, "User-Agent": "Safari"})
+        check(status == 303 and headers["Location"] == "/finanzamt", "form saves (browser)")
         status, _, body = call("/native/path_configuration/ios_v1.json", headers={"Cookie": f"CF_Authorization={token}"})
         check(status == 200 and b"modal" in body, "path configuration")
         check(call("/api/v1/widget")[0] == 403, "widget without service token")

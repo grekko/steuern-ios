@@ -63,3 +63,7 @@ Run against the stub. Spec IDs: `docs/spec/browse.md` and `docs/spec/widget.md`.
 | FW-1 to FW-6 | Small and medium widget | As `widget.md`; orange „überfällig", cyan Erstattung |
 | FW-7 | Widget without a Zugang; tap it | „Widget-Zugang fehlt"; the tap opens the 🔑 sheet |
 | FW-12 | Stub restarted with `STUB_WIDGET=down` | Last answer, yellow „… · nicht aktualisiert" |
+
+## Last run
+
+2026-12-13, iPhone 17, iOS 27.0, `bin/stub-server`: AB-1, AB-3, AB-4, AB-6 (sheet, save with its notice), AB-13, AB-15, AB-16, FW-1 (small), FW-2 (medium), FW-3, FW-4, FW-9, FW-10, FW-11 and FW-12 passed. Not run on the simulator: AB-2, AB-7, AB-8, AB-9, AB-10, AB-11, AB-12, FW-5, FW-7 and FW-13; the Kit tests cover FW-5 and FW-7's classification.

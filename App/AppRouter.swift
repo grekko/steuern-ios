@@ -169,7 +169,9 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
         let url = proposal.url
         let routedHere = routingRoot == url
         routingRoot = nil
-        if !routedHere, proposal.context == .default,
+        // An empty stack is the tab's own start (`Navigator.start`), never a switch.
+        let starting = navigator.rootViewController.viewControllers.isEmpty
+        if !routedHere, !starting, proposal.context == .default,
            let target = SteuernTab.switchTarget(for: url, from: tab(of: navigator), shown: soleURL(of: navigator), base: AppConfig.base) {
             DispatchQueue.main.async { [weak self] in self?.switchTo(target, closing: navigator) }
             return .reject

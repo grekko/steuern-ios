@@ -24,6 +24,7 @@ The contract is `docs/spec/README.md`, section "Contract with Steuern", in `~/sc
 2. **The native variant:** `before_action { request.variant = :native if hotwire_native_app? }` (turbo-rails).
    - The app's user agent starts with `Steuern-App; app-version: <x.y.z>;`.
    - In the native variant the layout hides the top navigation's three links. „Abmelden" stays, at the end of `<main>`.
+   - **Forms opened as sheets** (every `new` and `edit` page): each create, update and destroy they post to answers with `flash[:notice] = "…"` and then `refresh_or_redirect_to <the list path it redirects to today>`. The 422 render on an error stays. The browser gets the same redirect as today. Why: the contract's section 3. The `notice:` option of turbo-rails goes into the URL's query, so set the flash by hand. Test both user agents.
 3. **`GET /native/path_configuration/ios_v1.json`**, served from a controller.
    - It skips Rails' login, so the app can fetch it before signing in; it stays behind Access like every page.
    - The JSON is the contract's section 3, and a test pins it.
@@ -39,7 +40,8 @@ The contract is `docs/spec/README.md`, section "Contract with Steuern", in `~/sc
    - the path configuration's JSON;
    - the widget endpoint's 401 for no token, the internal token and a wrong one, and its 200 shape;
    - the widget token's 401 on another endpoint;
-   - the import's redirect.
+   - the import's redirect;
+   - each sheet form's answer with and without the app's user agent.
 6. **Docs:**
    - an ADR for Turbo and the native app;
    - the glossary term Steuern-App, pointing to `~/scm/steuern-ios`;

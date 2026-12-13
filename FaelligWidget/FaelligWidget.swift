@@ -183,10 +183,13 @@ private struct SmallView: View {
                     .minimumScaleFactor(0.7).lineLimit(1)
                     .privacySensitive()
                 Text(faellig.counts).font(.system(size: 11)).lineLimit(1)
+                // The label may be cut, the date or „überfällig" never: it is the second signal next to the orange.
                 if let first = faellig.rows(limit: 1, now: now).first {
-                    Text("\(first.label) · \(Text(first.date).foregroundStyle(first.overdue ? Palette.overdue : .white))")
+                    Text(first.label).font(.system(size: 11)).lineLimit(1).truncationMode(.tail)
+                    Text(first.date)
                         .font(.system(size: 11).monospacedDigit())
-                        .lineLimit(1).truncationMode(.tail)
+                        .foregroundStyle(first.overdue ? Palette.overdue : .white)
+                        .lineLimit(1).fixedSize()
                 }
             }
             Spacer(minLength: 0)

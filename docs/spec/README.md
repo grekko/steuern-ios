@@ -65,7 +65,13 @@ The server side belongs to Project "Steuern". It goes there as one Handoff (Blue
 
 Later rules win. The last rule keeps Steuern's login (`/session/new`) in its tab, so `/new$` doesn't open it as a sheet (`decisions.md`, correction 1).
 
-The modal rule covers every form: Neues Jahr, Jahr bearbeiten, Neue Buchung, Buchung bearbeiten, Vorauszahlungsbescheid and Tabellen-Import. A form that saves closes its sheet and refreshes the page behind it. Steuern's redirects already go back to that page, so they should need no change; `bin/stub-server` checks this during Implementation. If a redirect does push a second copy of the page, the fix is turbo-rails' `recede_or_redirect_to`, done in a later Handoff.
+The modal rule covers every form: Neues Jahr, Jahr bearbeiten, Neue Buchung, Buchung bearbeiten, Vorauszahlungsbescheid and Tabellen-Import.
+
+- **A form that saves closes its sheet and refreshes the page behind it.** Each create, update and destroy reached from those forms answers with `flash[:notice] = "…"` followed by `refresh_or_redirect_to <the list it redirects to today>`; the 422 render on an error stays as it is.
+  - With the app's user agent, turbo-rails redirects to `/refresh_historical_location`. Hotwire Native then closes the sheet and reloads the page behind.
+  - A browser still gets today's redirect.
+  - Why: a plain redirect is fetched by the sheet's own web view, which uses up the flash. The page behind then reloads without its notice (seen on the simulator, `decisions.md`, correction 3).
+  - Why `flash[:notice]` is set by hand: turbo-rails' own `notice:` option goes into the URL's query, which the app doesn't show.
 
 ### 4. `GET /api/v1/widget`: the Fällig-Widget's data
 
