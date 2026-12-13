@@ -1,33 +1,14 @@
 # The checks of bin/release-gate, one per line: <kind> <word>. The word is the rest of the line, matched literally.
-# Add a line in the same commit as the Debug-only code it guards.
-#   debug-only <word>        not in the Release text, and in the Debug build's (the control: a typo fails here)
-#   never <word>             in neither build
-#   symbol <word>            not in the Release symbols (`nm`; the dSYMs' for an archive), and in the Debug build's
-#   import <word>            not in the Release imports (`nm -u`), and in the Debug build's
-#   linked <word>            not in the Release libraries (`otool -L`), and in the Debug build's
-#   present <source> <word>  must be in the Release build (source: text, symbol, import, linked). Without it, every
-#                            entry of that source reports "cannot check": the gate can't tell "gone" from "stripped".
-#   no-storekit <reason>     the App has no .storekit file (no in-app purchases): skips the check that Debug ships
-#                            one, and prints the reason; a .storekit in Release still fails
-# Each build's text is every Mach-O in its .app (the App, extensions, dylibs) plus every compiled .strings file.
-# Swift keeps a literal of up to 15 UTF-8 bytes inside the instructions at -O (G-REL-2): a text word should be 16 bytes
-# or more, like the sentinel line the Debug hooks log; check short names as symbol or import.
+# Add a line in the same commit as the Debug-only code it guards. Kinds: the Blueprint's copy of this file
+# (ios-app-pipeline files/bin/release-gate-list.txt).
 
-# Positive controls: replace each with a word the Release App really holds.
-present text <a Release UI text of 16 bytes or more>
-present symbol <a Release type or function name>
-present import s8StoreKit
-present linked StoreKit.framework
+# Positive controls: words the Release App really holds.
+present text native/path_configuration/ios_v1.json
+present symbol LinkPolicyRouteHandler
+present import SFSafariViewController
+present linked SafariServices.framework
 
 # The Debug hooks (App/Debug/)
-debug-only <the sentinel log line the Debug hooks write>
-symbol <a Debug-only type>
+debug-only Steuern Debug hooks active: baseURL override
 
-# The StoreKit test harness
-debug-only SKTestSession
-linked StoreKitTest
-import SKTestSession
-
-# Launch arguments are read through UserDefaults only in Debug: drop this line if Release reads UserDefaults too, or
-# any framework or extension in the .app does.
-import UserDefaults
+no-storekit no in-app purchases

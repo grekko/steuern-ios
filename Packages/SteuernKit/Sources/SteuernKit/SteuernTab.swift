@@ -18,10 +18,12 @@ public enum SteuernTab: String, CaseIterable, Sendable {
         return SteuernTab(rawValue: path.isEmpty ? "/" : path)
     }
 
-    /// A link to another tab's own page switches to that tab (AB-4); nil keeps it where it is.
-    public static func switchTarget(for url: URL, from tab: SteuernTab?, base: URL) -> SteuernTab? {
-        guard let target = root(of: url, base: base), target != tab else { return nil }
-        return target
+    /// The tab `url` should be shown in at its root, or nil to let Hotwire take it (AB-4). `shown` is the page on
+    /// screen when the tab shows only its one page with nothing over it, else nil (a sheet, a pushed page).
+    public static func switchTarget(for url: URL, from tab: SteuernTab?, shown: URL?, base: URL) -> SteuernTab? {
+        guard let target = root(of: url, base: base) else { return nil }
+        let atRoot = shown.flatMap { root(of: $0, base: base) }
+        return target == tab && atRoot == target ? nil : target
     }
 
     /// A Steuern page that proves the app is signed in: any page of the host except Steuern's own login.

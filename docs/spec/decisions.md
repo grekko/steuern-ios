@@ -34,3 +34,8 @@ Specification approved by the Main Operator on 2026-12-13 as written, with its d
 3. **Live Activities?** None. Nothing in Steuern runs over minutes or hours.
 4. **Lock Screen widget (`accessoryRectangular`: the next Fälligkeit) or Lock Screen actions?** Not in v1. The amounts would sit on the Lock Screen, and there is no action worth a Face ID prompt there. Adding it later is a small change to the same widget.
 5. **iPad?** Not in v1. depot-ios added iPad later (its ADR 0005), and the same can happen here.
+
+## Corrections during Implementation
+
+1. **Path configuration: the `^/session` rule is back** (2026-12-13). The approved contract's section 3 had only the `.*` and the `/new$`/`/edit$` rules. Under them, `/session/new` matched `/new$`, so Steuern's login would have opened as a sheet. That contradicts `browse.md` AB-1 and AB-13, which the Main Operator approved. The last rule now keeps every `/session` page in its tab. This restores the approved behaviour and changes nothing else.
+2. **AB-4 also covers a link to the tab the page is in.** Take „Jahre" on the import result when the import sheet was opened from Jahre. Before this correction, the Kit kept the link in the tab, so the Jahre page was pushed onto the sheet's stack. Now any link to a tab's own page shows that tab at its root page, reloaded: the sheet closes, a pushed page goes, and a login page is replaced. That is what AB-4 says. The same rule takes the Übersicht's place after Steuern's login, instead of pushing it over the login page.

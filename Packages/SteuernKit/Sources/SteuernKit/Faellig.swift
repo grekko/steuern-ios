@@ -68,6 +68,11 @@ public struct Faellig: Codable, Equatable, Sendable {
         anzahl > shown ? "+\(anzahl - shown) weitere" : nil
     }
 
+    /// The medium widget's footer text (FW-2): „+1 weitere · 1 ohne Betrag", each part only when there is one.
+    public func footer(shown: Int) -> String {
+        [weitere(shown: shown), ohneBetrag > 0 ? "\(ohneBetrag) ohne Betrag" : nil].compactMap { $0 }.joined(separator: " · ")
+    }
+
     /// The first `limit` Buchungen in Steuern's order (by Fälligkeit, overdue first).
     public func rows(limit: Int, now: Date, in zone: TimeZone = .current) -> [Row] {
         let today = Self.dayString(now, in: zone)

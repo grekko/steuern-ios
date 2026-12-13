@@ -1,0 +1,65 @@
+# Checking on the simulator
+
+How to run and check the App on a simulator. Logic in `Packages/SteuernKit` is checked with `swift test` instead.
+
+## Setup
+
+1. **Simulator:** only through `bin/simulator`.
+   - `udid=$(bin/simulator create "iPhone 17")`, then `bin/simulator boot "$udid"`, with a Bash timeout of 600000 ms (AGENTS.md, Simulators).
+   - `bin/simulator down` before `cc done`.
+2. **Stub server:** `bin/stub-server`, started with `run_in_background` and stopped with TaskStop.
+   - It plays steuern.grekko.de with Turbo, Cloudflare Access on 127.0.0.1 and Steuern's own login (any password but „falsch").
+   - Give it no port. It binds a free one and prints it on its first line (`Stub Steuern on http://localhost:<port> …`).
+   - Its docstring lists every page and switch.
+3. **Build and install:**
+   ```sh
+   xcodebuild -quiet -project Steuern.xcodeproj -scheme Steuern -configuration Debug \
+     -destination "id=$udid" -derivedDataPath build -clonedSourcePackagesDirPath build/SourcePackages \
+     -IDEPackageSupportDisableManifestSandbox=YES 'OTHER_SWIFT_FLAGS=$(inherited) -disable-sandbox' \
+     STEUERN_BASE_URL=http://localhost:<port> build
+   xcrun simctl install "$udid" build/Build/Products/Debug-iphonesimulator/Steuern.app
+   ```
+   - `STEUERN_BASE_URL` points the Fällig-Widget at the stub. Use `localhost`, never `127.0.0.1`, which is the fake Access.
+4. **Point the app at the stub:** `xcrun simctl spawn "$udid" defaults write de.grekko.steuern-ios baseURL http://localhost:<port>`, then `xcrun simctl launch "$udid" de.grekko.steuern-ios`.
+5. **Taps:** `MCP_DEVICE=$udid python3 bin/mcp.py tap '{"label": "Jahre"}'`. Name elements this way, never by position.
+6. **Logs:** `xcrun simctl spawn "$udid" log show --info --last 5m --predicate 'subsystem == "de.grekko.steuern-ios"'`.
+7. **Fresh sign-in:** `curl http://localhost:<port>/__logout` drops every Access token and session on the stub.
+
+## The Widget-Zugang on the simulator
+
+The stub takes the made-up Zugang `stub`, `stub-id`, `stub-secret`.
+
+1. Put it on the simulator's clipboard: `printf 'stub\nstub-id\nstub-secret\n' | xcrun simctl pbcopy "$udid"`.
+2. In the app, tap the Übersicht's 🔑 button (`Widget-Zugang`), then the paste button (`Einsetzen`).
+3. A one-line paste (`printf 'stub\n'`) checks FW-10. `printf 'a\nb\n'` checks FW-11.
+
+## The Fällig-Widget
+
+1. Long-press an empty spot of the Home Screen with `"duration": 2000` to enter edit mode.
+2. Add the widget: Bearbeiten › Widget hinzufügen › Steuern.
+   - The gallery can come up empty. Then long-press the app's icon and pick a widget size.
+3. Which state to check:
+   - `STUB_WIDGET=down` when starting the stub shows FW-12.
+   - No Zugang shows FW-7.
+4. The stub moves the fixture's dates so that its first Buchung is overdue (FW-3), with an Erstattung among the next ones (FW-4).
+
+## Checks
+
+Run against the stub. Spec IDs: `docs/spec/browse.md` and `docs/spec/widget.md`.
+
+| Check | Steps | Expect |
+|---|---|---|
+| AB-1 | Fresh install, launch | Fake Access login in the app; any PIN; Steuern's login; Anmelden; Übersicht |
+| AB-2 | Terminate, launch | Übersicht, no login |
+| AB-3 | Tap Jahre, Finanzamt, Übersicht | Three tabs, each keeps its page |
+| AB-4 | Übersicht › „Zum Finanzamt" | Finanzamt tab selected; no page pushed on the Übersicht |
+| AB-6 | Finanzamt › „Neue Buchung" › Speichern | Sheet opens; it closes, Finanzamt shows „Gespeichert." |
+| AB-6 (422) | „Neue Buchung", fill „fehler", Speichern | Sheet stays with „Fehler: bitte prüfen." |
+| AB-7 | Finanzamt › „Gebucht" | Same page, „Als gebucht markiert." |
+| AB-8 | „Bearbeiten" › „Löschen" | Native alert „Wirklich löschen?" |
+| AB-11 | Open `/kaputt` through a link (or stop the stub) | „Keine Verbindung", „Erneut versuchen" reloads |
+| AB-13 | Any page | No web nav links; „Abmelden" at the bottom |
+| AB-15, FW-8 to FW-11 | 🔑 on the Übersicht | As „The Widget-Zugang" above |
+| FW-1 to FW-6 | Small and medium widget | As `widget.md`; orange „überfällig", cyan Erstattung |
+| FW-7 | Widget without a Zugang; tap it | „Widget-Zugang fehlt"; the tap opens the 🔑 sheet |
+| FW-12 | Stub restarted with `STUB_WIDGET=down` | Last answer, yellow „… · nicht aktualisiert" |

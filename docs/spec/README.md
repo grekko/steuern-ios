@@ -59,8 +59,11 @@ The server side belongs to Project "Steuern". It goes there as one Handoff (Blue
 { "settings": {},
   "rules": [
     { "patterns": [".*"], "properties": { "context": "default", "pull_to_refresh_enabled": true } },
-    { "patterns": ["/new$", "/edit$"], "properties": { "context": "modal", "pull_to_refresh_enabled": false } } ] }
+    { "patterns": ["/new$", "/edit$"], "properties": { "context": "modal", "pull_to_refresh_enabled": false } },
+    { "patterns": ["^/session"], "properties": { "context": "default", "pull_to_refresh_enabled": false } } ] }
 ```
+
+Later rules win. The last rule keeps Steuern's login (`/session/new`) in its tab, so `/new$` doesn't open it as a sheet (`decisions.md`, correction 1).
 
 The modal rule covers every form: Neues Jahr, Jahr bearbeiten, Neue Buchung, Buchung bearbeiten, Vorauszahlungsbescheid and Tabellen-Import. A form that saves closes its sheet and refreshes the page behind it. Steuern's redirects already go back to that page, so they should need no change; `bin/stub-server` checks this during Implementation. If a redirect does push a second copy of the page, the fix is turbo-rails' `recede_or_redirect_to`, done in a later Handoff.
 

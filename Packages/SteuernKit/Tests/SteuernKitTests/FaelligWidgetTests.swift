@@ -88,6 +88,8 @@ struct FaelligTests {
     @Test func weitere() {
         #expect(faellig.weitere(shown: 3) == "+1 weitere")
         #expect(faellig.weitere(shown: 4) == nil)
+        #expect(faellig.footer(shown: 3) == "+1 weitere · 1 ohne Betrag")
+        #expect(faellig.footer(shown: 4) == "1 ohne Betrag")
     }
 
     /// FW-6: the time of generated_at, with the date when not today.
@@ -185,12 +187,18 @@ struct SteuernTabTests {
         #expect(SteuernTab.uebersicht.url(base: base).absoluteString == "https://steuern.grekko.de/")
     }
 
-    /// A link to another tab's root switches; one to its own tab's root, or any other page, stays.
+    /// A link to a tab's own page shows that tab at its root: from another tab, from a sheet or a pushed page of the
+    /// same tab, and from the login page (AB-4). Only a reload of the root page on screen stays (pull to refresh).
     @Test func switching() {
         let finanzamt = URL(string: "https://steuern.grekko.de/finanzamt")!
-        #expect(SteuernTab.switchTarget(for: finanzamt, from: .uebersicht, base: base) == .finanzamt)
-        #expect(SteuernTab.switchTarget(for: finanzamt, from: .finanzamt, base: base) == nil)
-        #expect(SteuernTab.switchTarget(for: URL(string: "https://steuern.grekko.de/jahre/2030/edit")!, from: .uebersicht, base: base) == nil)
+        let root = URL(string: "https://steuern.grekko.de/")!
+        #expect(SteuernTab.switchTarget(for: finanzamt, from: .uebersicht, shown: root, base: base) == .finanzamt)
+        #expect(SteuernTab.switchTarget(for: finanzamt, from: .finanzamt, shown: finanzamt, base: base) == nil)
+        // the import sheet over Jahre, or a pushed page: nothing is the single page shown
+        #expect(SteuernTab.switchTarget(for: URL(string: "https://steuern.grekko.de/jahre")!, from: .jahre, shown: nil, base: base) == .jahre)
+        // after Steuern's login, the redirect to the Übersicht replaces the login page
+        #expect(SteuernTab.switchTarget(for: root, from: .uebersicht, shown: URL(string: "https://steuern.grekko.de/session/new")!, base: base) == .uebersicht)
+        #expect(SteuernTab.switchTarget(for: URL(string: "https://steuern.grekko.de/jahre/2030/edit")!, from: .uebersicht, shown: root, base: base) == nil)
     }
 
     @Test func signedInPage() {
