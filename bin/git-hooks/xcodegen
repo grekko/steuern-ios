@@ -1,0 +1,64 @@
+#!/bin/sh
+# Regenerates the git-ignored .xcodeproj after a merge, commit or branch checkout, so it is never stale.
+# Runs after every merge, commit (also the one that ends a merge with conflicts, which runs no post-merge), branch
+# checkout and `git worktree add`. --use-cache skips it unless project.yml or the file list under its sources
+# changed; the cache lives in the git dir. Before Implementation there is no project.yml, and it does nothing.
+#
+# Setup, once per clone: `git lfs install`, then `git config core.hooksPath bin/git-hooks`. Once project.yml exists,
+# run `xcodegen generate` once. Setting core.hooksPath turns off .git/hooks, Git LFS's included (G-GIT-5), so this
+# folder carries Git LFS's four hooks (post-checkout, post-commit, post-merge, pre-push): keep their `git lfs` line
+# when adding to one. The setting is shared by every worktree, so a worktree on a branch older than bin/git-hooks/
+# runs no hooks, Git LFS's included, until it merges main.
+#
+# Check: bin/git-hooks/xcodegen --self-test (all seven hooks and bin/md-size, in a temp repo with a fake git-lfs and
+# xcodegen that log their calls).
+if [ "$1" = --self-test ]; then
+  command -v git >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1 || { echo "self-test skipped: git or python3 missing"; exit 77; }
+  unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE
+  hooks=$(cd "$(dirname "$0")" && pwd)
+  tmp=$(mktemp -d) && trap 'rm -rf "$tmp"' EXIT
+  mkdir "$tmp/fake" "$tmp/repo" "$tmp/repo/bin"
+  printf '#!/bin/sh\necho "git-lfs $*" >> "$HOOK_LOG"\n' > "$tmp/fake/git-lfs"
+  printf '#!/bin/sh\necho "xcodegen $*" >> "$HOOK_LOG"\n' > "$tmp/fake/xcodegen"
+  chmod +x "$tmp/fake/git-lfs" "$tmp/fake/xcodegen"
+  PATH="$tmp/fake:$PATH" HOOK_LOG="$tmp/log" && export PATH HOOK_LOG
+  cp -R "$hooks" "$tmp/repo/bin/git-hooks" && cp "$hooks/../md-size" "$tmp/repo/bin/"
+  cd "$tmp/repo" || exit 1
+  git init -q -b main . && git config core.hooksPath bin/git-hooks && git config user.name t &&
+    git config user.email t@example.com && git config commit.gpgsign false || exit 1
+  fail() { echo "self-test FAILED: $1"; cat "$HOOK_LOG" 2>/dev/null; exit 1; }
+  logged() { grep -qx "$1" "$HOOK_LOG" 2>/dev/null; }
+  step() { : > "$HOOK_LOG"; "$@" >"$tmp/out" 2>&1; }
+
+  step git commit -q --allow-empty -m none || fail "commit without project.yml"
+  logged "git-lfs post-commit" || fail "post-commit did not call git lfs"
+  ! grep -q '^xcodegen' "$HOOK_LOG" || fail "xcodegen ran without project.yml"
+  touch project.yml && git add -A
+  step git commit -q -m project || fail "commit"
+  logged "xcodegen generate --use-cache --quiet --cache-path .git/xcodegen-cache" || fail "post-commit did not regenerate"
+  step git checkout -q -b side || fail "checkout"
+  logged "git-lfs post-checkout $(git rev-parse HEAD) $(git rev-parse HEAD) 1" || fail "post-checkout did not call git lfs"
+  logged "xcodegen generate --use-cache --quiet --cache-path .git/xcodegen-cache" || fail "post-checkout did not regenerate"
+  git commit -q --allow-empty -m side && git checkout -q main && git commit -q --allow-empty -m main
+  step git merge -q --no-edit side || fail "merge"
+  logged "git-lfs post-merge 0" || fail "post-merge did not call git lfs"
+  step bin/git-hooks/pre-push origin url </dev/null || fail "pre-push"
+  logged "git-lfs pre-push origin url" || fail "pre-push did not call git lfs"
+  python3 -c 'open("big.md","w").write("x"*50001)' && git add big.md
+  ! step git commit -q -m big || fail "a 50,001-byte .md was committed"
+  grep -q "big.md: 50,001 bytes" "$tmp/out" || fail "pre-commit gave no reason: $(cat "$tmp/out")"
+  git rm -q --cached big.md && rm big.md
+  python3 -c 'open("near.md","w").write("x"*49000)' && git add near.md
+  step git commit -q -m near || fail "a 49,000-byte .md was refused: $(cat "$tmp/out")"
+  grep -q "warning: near.md" "$tmp/out" || fail "pre-commit did not warn at 49,000 bytes"
+  git checkout -q -b grow && python3 -c 'open("near.md","a").write("x"*1001)' && git commit -q -am grow --no-verify &&
+    git checkout -q main && git commit -q --allow-empty -m other || fail "setting up the merge"
+  ! step git merge -q --no-edit grow || fail "a merge that pushes near.md over 50,000 bytes was committed"
+  grep -q "near.md: 50,001 bytes" "$tmp/out" || fail "pre-merge-commit gave no reason: $(cat "$tmp/out")"
+  echo "git-hooks: self-test OK"
+  exit 0
+fi
+[ -f project.yml ] || exit 0
+command -v xcodegen >/dev/null 2>&1 || { echo >&2 "xcodegen not found: run xcodegen generate yourself"; exit 0; }
+xcodegen generate --use-cache --quiet --cache-path "$(git rev-parse --git-dir)/xcodegen-cache" ||
+  echo >&2 "xcodegen generate failed: the .xcodeproj may be stale"

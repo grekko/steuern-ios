@@ -1,0 +1,6 @@
+#!/bin/sh
+# Refuses a commit that makes a staged Markdown file too long for one Read (bin/md-size, AGENTS.md "Layout").
+# Checks the working-tree copy of each staged .md; git commit runs hooks from the top of the worktree.
+script="$(git rev-parse --show-toplevel)/bin/md-size"
+[ -f "$script" ] || exit 0 # a branch older than the check
+git diff --cached --name-only --diff-filter=AMR -z -- '*.md' | xargs -0 -r python3 "$script"

@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Refuses Markdown files too long for one plain Read (AGENTS.md "Layout").
+
+    bin/md-size              every tracked *.md
+    bin/md-size a.md b.md    only these (bin/git-hooks/pre-commit passes the staged ones)
+    bin/md-size --self-test  in temp folders; touches nothing here
+
+Over LIMIT bytes: fails (exit 1) and says to split the file. Over WARN bytes: warns, so the split is planned
+before it is forced. A Read stops at about 25,000 tokens, about 51 KB of spec prose, and a longer file comes
+back cut short, often without an error.
+Exempt files: fnmatch patterns, one per line (`#` starts a comment), in md-size-exempt.txt beside this script,
+for files that are finished and only ever grepped (such as Competitor audits). Python 3.9 compatible, stdlib only.
+"""
+import fnmatch, os, shutil, subprocess, sys, tempfile
+
+LIMIT = 50_000
+WARN = 48_000
+RULE = ('split it at its headings into parts beside it, the core listing its parts (AGENTS.md "Layout"), '
+        'or exempt a finished file in bin/md-size-exempt.txt')
+EXEMPT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "md-size-exempt.txt")
+
+
+def exemptions():
+    if not os.path.isfile(EXEMPT_FILE):
+        return []
+    with open(EXEMPT_FILE, encoding="utf-8") as f:
+        return [p for p in (line.split("#", 1)[0].strip() for line in f) if p]
+
+
+def check(paths, exempt):
+    """Returns (errors, warnings), each a list of lines."""
+    errors, warnings = [], []
+    for path in paths:
+        name = path.replace(os.sep, "/")
+        if any(fnmatch.fnmatch(name, p) for p in exempt) or not os.path.isfile(path):
+            continue
+        size = os.path.getsize(path)
+        if size > LIMIT:
+            errors.append(f"{path}: {size:,} bytes, over {LIMIT:,}: {RULE}.")
+        elif size > WARN:
+            warnings.append(f"{path}: {size:,} bytes, over {WARN:,}: plan its split.")
+    return errors, warnings
+
+
+def main(argv):
+    if not argv:  # from the top, so exemption patterns match from any subfolder
+        os.chdir(subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True,
+                                check=True).stdout.strip())
+    paths = argv or subprocess.run(
+        ["git", "ls-files", "*.md"], capture_output=True, text=True, check=True
+    ).stdout.splitlines()
+    errors, warnings = check(paths, exemptions())
+    for line in warnings:
+        print(f"md-size: warning: {line}", file=sys.stderr)
+    for line in errors:
+        print(f"md-size: {line}", file=sys.stderr)
+    return 1 if errors else 0
+
+
+def self_test():
+    script = os.path.abspath(__file__)
+    with tempfile.TemporaryDirectory() as tmp:
+        os.makedirs(os.path.join(tmp, "bin"))
+        os.makedirs(os.path.join(tmp, "docs", "audit"))
+        shutil.copy(script, os.path.join(tmp, "bin", "md-size"))
+        with open(os.path.join(tmp, "bin", "md-size-exempt.txt"), "w") as f:
+            f.write("# finished audits\ndocs/audit/*.md  # only grepped\n")
+
+        def run(*args, cwd=tmp):
+            return subprocess.run([sys.executable, os.path.join(tmp, "bin", "md-size"), *args],
+                                  capture_output=True, text=True, cwd=cwd)
+
+        def make(name, size):
+            with open(os.path.join(tmp, name), "w") as f:
+                f.write("x" * size)
+            return name
+
+        big = run(make("big.md", LIMIT + 1))
+        assert big.returncode == 1 and f"big.md: {LIMIT + 1:,} bytes" in big.stderr, big
+        near = run(make("near.md", 49_000))
+        assert near.returncode == 0 and "warning: near.md" in near.stderr, near
+        small = run(make("small.md", 1_000))
+        assert small.returncode == 0 and small.stderr == "", small
+        exempt = run(make("docs/audit/rival.md", 60_000))
+        assert exempt.returncode == 0 and exempt.stderr == "", exempt
+        both = run("small.md", "big.md")
+        assert both.returncode == 1 and "small.md" not in both.stderr, both
+        assert run().returncode != 0, "outside a git repo it must fail, never pass silently"
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        subprocess.run(["git", "init", "-q", tmp], check=True, env=env)
+        os.remove(os.path.join(tmp, "big.md"))
+        subprocess.run(["git", "add", "-A"], cwd=tmp, check=True, env=env)
+        sub = run(cwd=os.path.join(tmp, "docs"))
+        assert sub.returncode == 0 and "rival.md" not in sub.stderr and "near.md" in sub.stderr, sub
+    print("md-size: self-test OK")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(self_test() if sys.argv[1:] == ["--self-test"] else main(sys.argv[1:]))

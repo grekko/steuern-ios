@@ -1,0 +1,300 @@
+#!/bin/bash
+# Archives a Release build of the current commit and uploads it to App Store Connect for TestFlight.
+# Auth: the App Store Connect API key from ~/.appstoreconnect/config (ASC_KEY_ID, ASC_ISSUER_ID; the key at
+# ~/.appstoreconnect/private_keys/AuthKey_<ASC_KEY_ID>.p8, role App Manager). Signing is manual with the distribution
+# certificate in its own keychain (ASC_KEYCHAIN_PASSWORD in the same config): see the access skill, app-store-connect.md.
+# No placeholders: everything comes from project.yml (read with Ruby, in macOS and CI; no PyYAML needed): `name` is the
+# Xcode project, scheme and archive; settings.base.DEVELOPMENT_TEAM and MARKETING_VERSION; the folders every target's
+# `sources` names (with Packages, StoreKit, project.yml and the Release gate) must be committed; and every target with both
+# a PRODUCT_BUNDLE_IDENTIFIER and a PROVISIONING_PROFILE_SPECIFIER (settings.configs.Release, else settings.base) gets
+# that App Store profile in ExportOptions.plist: the App and each widget, Live Activity or notification extension.
+# The signing keychain is ASC_KEYCHAIN (environment or ~/.appstoreconnect/config; a full path, or a file name under
+# ~/.appstoreconnect/signing/), else <name in lower case>.keychain-db there, else the only *.keychain-db there.
+# Run it from a clean worktree.
+#   bin/testflight            archive and upload
+#   bin/testflight --export   archive and export the .ipa to build/testflight/ only, no upload
+#   bin/testflight --self-test  runs it in a temp repo against fake xcodegen, xcodebuild, security and bin/release-gate
+# XCODEBUILD_JOBS (default 5) is the archive's xcodebuild -jobs.
+# Between archive and export, bin/release-gate checks the archive (testflight.md step 2): a failure stops the upload.
+set -euo pipefail
+
+self_test() {
+  local script t fail=0 real_ruby
+  script=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
+  t=$(mktemp -d)
+  trap "rm -rf '$t'" EXIT
+  mkdir -p "$t/repo/bin" "$t/repo/App" "$t/repo/Widget" "$t/repo/Tests" "$t/shims" "$t/home/.appstoreconnect/signing"
+  cp "$script" "$t/repo/bin/testflight"
+  # A project.yml like an App's: an application and an extension (its bundle ID in Release, its profile in base, so both
+  # places are read), a target without a profile, and Release's profile name for the App in settings.configs.
+  cat > "$t/repo/project.yml" <<'EOF'
+name: Fake
+settings:
+  base:
+    DEVELOPMENT_TEAM: TEAM123456
+    MARKETING_VERSION: "1.2"
+targets:
+  Fake:
+    type: application
+    sources:
+      - path: App
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.fake
+      configs:
+        Release:
+          PROVISIONING_PROFILE_SPECIFIER: Fake App Store
+  Widget:
+    type: app-extension
+    sources:
+      - path: Widget
+    settings:
+      base:
+        PROVISIONING_PROFILE_SPECIFIER: Fake Widget App Store
+      configs:
+        Release:
+          PRODUCT_BUNDLE_IDENTIFIER: com.example.fake.Widget
+  FakeTests:
+    type: bundle.unit-test
+    sources: [Tests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.fake.Tests
+EOF
+  echo 'struct App {}' > "$t/repo/App/App.swift"
+  echo 'struct Widget {}' > "$t/repo/Widget/Widget.swift"
+  echo 'struct Tests {}' > "$t/repo/Tests/Tests.swift"
+  # Each fake logs its call; the gate fails when $t/gate-fails exists.
+  for tool in xcodegen xcodebuild security; do
+    printf '#!/bin/sh\necho "%s $*" >> "%s/calls"\n' "$tool" "$t" > "$t/shims/$tool"
+  done
+  # The tests run with HOME in $t/home, where a mise shim of ruby refuses to run: this one runs it with the real HOME.
+  real_ruby=$(command -v ruby)
+  printf '#!/bin/sh\nHOME="%s" exec "%s" "$@"\n' "$HOME" "$real_ruby" > "$t/shims/ruby"
+  printf '#!/bin/sh\necho "release-gate $*" >> "%s/calls"\n[ ! -e "%s/gate-fails" ]\n' "$t" "$t" > "$t/repo/bin/release-gate"
+  : > "$t/repo/bin/release-gate-list.txt"
+  chmod +x "$t/shims/"* "$t/repo/bin/release-gate"
+  printf 'ASC_KEY_ID=KEY\nASC_ISSUER_ID=ISSUER\nASC_KEYCHAIN_PASSWORD=pw\n' > "$t/home/.appstoreconnect/config"
+  : > "$t/home/.appstoreconnect/signing/fake.keychain-db"
+  git -C "$t/repo" init -q
+  git -C "$t/repo" add -A
+  git -C "$t/repo" -c user.name=t -c user.email=t@example.com commit -qm one
+  git -C "$t/repo" -c user.name=t -c user.email=t@example.com commit -qm two --allow-empty
+  check() { if eval "$2"; then echo "ok  $1"; else echo "FAILED  $1"; sed 's/^/    /' "$t/calls" 2>/dev/null; sed 's/^/    /' "$t/out" 2>/dev/null; fail=1; fi; }
+  tf() { rm -f "$t/calls"; (cd "$t/repo" && HOME="$t/home" PATH="$t/shims:$PATH" bin/testflight "$@") > "$t/out" 2>&1; }
+
+  unset XCODEBUILD_JOBS ASC_KEYCHAIN
+  tf && code=0 || code=$?
+  check "upload exits 0" '[ $code -eq 0 ]'
+  check "build number is the commit count (2)" 'grep -q "CURRENT_PROJECT_VERSION=2 archive" "$t/calls"'
+  check "the project and scheme are project.yml's name" 'grep -q -e "-project Fake.xcodeproj -scheme Fake " "$t/calls"'
+  check "the name and version are printed" 'grep -q "^Fake 1.2 (2), commit " "$t/out"'
+  check "ExportOptions says upload" 'grep -q "<string>upload</string>" "$t/repo/build/testflight/ExportOptions.plist"'
+  check "ExportOptions has the team" 'grep -q "<key>teamID</key><string>TEAM123456</string>" "$t/repo/build/testflight/ExportOptions.plist"'
+  check "ExportOptions maps both targets' bundle IDs to their profiles, not the target without one" \
+    '[ "$(grep -c "<key>com.example" "$t/repo/build/testflight/ExportOptions.plist")" = 2 ] &&
+     grep -q "<key>com.example.fake</key><string>Fake App Store</string>" "$t/repo/build/testflight/ExportOptions.plist" &&
+     grep -q "<key>com.example.fake.Widget</key><string>Fake Widget App Store</string>" "$t/repo/build/testflight/ExportOptions.plist"'
+  steps() { sed -En 's/^xcodebuild .* archive$/archive/p; s/^xcodebuild .*-exportArchive.*/export/p; s/^release-gate /gate /p' "$t/calls" | tr '\n' '|'; }
+  check "archive, then the gate on that archive, then export" '[ "$(steps)" = "archive|gate build/testflight/Fake.xcarchive|export|" ]'
+  check "the archive runs with -jobs 5, the export without -jobs" 'grep -q "^xcodebuild .*-jobs 5 .* archive$" "$t/calls" && ! grep -q "exportArchive.*-jobs" "$t/calls"'
+  XCODEBUILD_JOBS=3 tf || true
+  check "XCODEBUILD_JOBS sets -jobs" 'grep -q "^xcodebuild .*-jobs 3 .* archive$" "$t/calls"'
+  check "keychain unlocked with the config's password" 'grep -q "^security unlock-keychain -p pw " "$t/calls"'
+  tf --export || true
+  check "--export: ExportOptions says export" 'grep -q "<string>export</string>" "$t/repo/build/testflight/ExportOptions.plist"'
+  : > "$t/gate-fails"
+  tf && code=0 || code=$?
+  check "a failing gate fails the run" '[ $code -ne 0 ]'
+  check "a failing gate stops before export" '[ "$(steps)" = "archive|gate build/testflight/Fake.xcarchive|" ]'
+  rm "$t/gate-fails"
+  echo 'struct App { let x = 1 }' > "$t/repo/App/App.swift"
+  tf && code=0 || code=$?
+  check "a dirty App/ is refused before building" '[ $code -eq 1 ] && [ ! -e "$t/calls" ] && grep -q "commit first" "$t/out"'
+  git -C "$t/repo" checkout -q -- App
+  echo 'struct Widget { let x = 1 }' > "$t/repo/Widget/Widget.swift"
+  tf && code=0 || code=$?
+  check "a dirty extension folder is refused before building" '[ $code -eq 1 ] && [ ! -e "$t/calls" ] && grep -q "commit first" "$t/out" && grep -q "Widget" "$t/out"'
+  git -C "$t/repo" checkout -q -- Widget
+  echo 'struct Tests { let x = 1 }' > "$t/repo/Tests/Tests.swift"
+  tf && code=0 || code=$?
+  check "a dirty folder named by a string-form sources entry (Tests) is refused before building" '[ $code -eq 1 ] && [ ! -e "$t/calls" ] && grep -q "Tests" "$t/out"'
+  git -C "$t/repo" checkout -q -- Tests
+  echo 'debug-only An uncommitted entry' > "$t/repo/bin/release-gate-list.txt"
+  tf && code=0 || code=$?
+  check "a dirty gate list is refused before building" '[ $code -eq 1 ] && [ ! -e "$t/calls" ] && grep -q "commit first" "$t/out"'
+  git -C "$t/repo" checkout -q -- bin/release-gate-list.txt
+
+  # A project.yml that cannot give what the build needs is refused with its reason, before any build step runs.
+  refuses() {  # <name> <sed expression that breaks project.yml> <message the refusal holds>
+    sed -i.bak "$2" "$t/repo/project.yml"
+    tf && code=0 || code=$?
+    message=$3
+    check "project.yml: $1 is refused before building" '[ $code -eq 1 ] && [ ! -e "$t/calls" ] && grep -qF -e "$message" "$t/out"'
+    cp "$t/repo/project.yml.bak" "$t/repo/project.yml"; rm "$t/repo/project.yml.bak"
+  }
+  refuses "no DEVELOPMENT_TEAM" '/DEVELOPMENT_TEAM/d' "settings.base.DEVELOPMENT_TEAM is missing"
+  refuses "an unquoted MARKETING_VERSION" 's/MARKETING_VERSION: "1.2"/MARKETING_VERSION: 1.2/' "MARKETING_VERSION must be a quoted string"
+  refuses "no target with both a bundle ID and a profile" '/PROVISIONING_PROFILE_SPECIFIER/d' "no target has both PRODUCT_BUNDLE_IDENTIFIER and PROVISIONING_PROFILE_SPECIFIER"
+  git -C "$t/repo" diff --quiet || { echo "FAILED  project.yml not restored"; fail=1; }
+  # A profile name with & must reach ExportOptions.plist escaped, as a plist that plutil accepts.
+  sed -i.bak 's/Fake Widget App Store/Fake \& Widget App Store/' "$t/repo/project.yml"
+  git -C "$t/repo" -c user.name=t -c user.email=t@example.com commit -qam "profile with an ampersand"
+  tf || true
+  check "an & in a profile name is escaped in ExportOptions.plist" 'grep -q "<string>Fake &amp; Widget App Store</string>" "$t/repo/build/testflight/ExportOptions.plist"'
+  if command -v plutil > /dev/null; then
+    check "ExportOptions.plist passes plutil -lint" 'plutil -lint "$t/repo/build/testflight/ExportOptions.plist" > /dev/null'
+  fi
+  git -C "$t/repo" reset -q --hard HEAD~1
+
+  # The keychain: ASC_KEYCHAIN (environment, then config; a full path or a name under signing/), else <name>.keychain-db,
+  # else the only *.keychain-db, else an error naming ASC_KEYCHAIN.
+  signing=$t/home/.appstoreconnect/signing
+  unlocked() { grep -q "^security unlock-keychain -p pw $1\$" "$t/calls"; }
+  tf || true
+  check "keychain: <name in lower case>.keychain-db" 'unlocked "$signing/fake.keychain-db"'
+  : > "$signing/other.keychain-db"
+  tf || true
+  check "keychain: <name>.keychain-db wins over another file" 'unlocked "$signing/fake.keychain-db"'
+  ASC_KEYCHAIN=other.keychain-db tf || true
+  check "keychain: ASC_KEYCHAIN as a file name under signing/" 'unlocked "$signing/other.keychain-db"'
+  ASC_KEYCHAIN="$t/elsewhere.keychain-db" tf || true
+  check "keychain: ASC_KEYCHAIN as a full path" 'unlocked "$t/elsewhere.keychain-db"'
+  echo 'ASC_KEYCHAIN=other.keychain-db' >> "$t/home/.appstoreconnect/config"
+  tf || true
+  check "keychain: ASC_KEYCHAIN in the config" 'unlocked "$signing/other.keychain-db"'
+  ASC_KEYCHAIN="$t/elsewhere.keychain-db" tf || true
+  check "keychain: the environment wins over the config" 'unlocked "$t/elsewhere.keychain-db"'
+  sed -i.bak '/^ASC_KEYCHAIN=/d' "$t/home/.appstoreconnect/config"
+  rm "$signing/fake.keychain-db"
+  tf || true
+  check "keychain: the only *.keychain-db, whatever its name" 'unlocked "$signing/other.keychain-db"'
+  : > "$signing/team.keychain-db"
+  tf && code=0 || code=$?
+  check "keychain: two files and no match is refused, naming ASC_KEYCHAIN, before building" \
+    '[ $code -eq 1 ] && [ ! -e "$t/calls" ] && grep -q "ASC_KEYCHAIN" "$t/out"'
+  rm "$signing/other.keychain-db" "$signing/team.keychain-db"
+  tf && code=0 || code=$?
+  check "keychain: none is refused, naming ASC_KEYCHAIN" '[ $code -eq 1 ] && grep -q "ASC_KEYCHAIN" "$t/out"'
+  [ $fail -eq 0 ] || exit 1
+  echo "self-test OK"
+}
+if [ "${1:-}" = --self-test ]; then self_test; exit; fi
+
+cd "$(dirname "$0")/.."
+
+target=upload
+[ "${1:-}" = "--export" ] && target=export
+
+# project.yml, as lines: name, team, version, source <folder>, profile <bundle ID> <profile name> (the last two XML-escaped,
+# for ExportOptions.plist).
+info=$(ruby -ryaml -rdate -e '
+y = YAML.safe_load(File.read(ARGV[0]), permitted_classes: [Date, Time], aliases: true)
+base = (y["settings"] || {})["base"] || {}
+abort "project.yml has no name" unless y["name"]
+abort "project.yml: settings.base.DEVELOPMENT_TEAM is missing" unless base["DEVELOPMENT_TEAM"]
+abort "project.yml: settings.base.MARKETING_VERSION must be a quoted string like \"1.0\"" unless base["MARKETING_VERSION"].is_a?(String)
+puts ["name", y["name"]].join("\t"), ["team", base["DEVELOPMENT_TEAM"]].join("\t"), ["version", base["MARKETING_VERSION"]].join("\t")
+profiles = 0
+(y["targets"] || {}).each_value do |t|
+  [t["sources"]].flatten.compact.each { |s| path = s.is_a?(Hash) ? s["path"] : s; puts ["source", path].join("\t") if path }
+  s = t["settings"] || {}; b = s["base"] || {}; release = (s["configs"] || {})["Release"] || {}
+  id = release["PRODUCT_BUNDLE_IDENTIFIER"] || b["PRODUCT_BUNDLE_IDENTIFIER"]
+  profile = release["PROVISIONING_PROFILE_SPECIFIER"] || b["PROVISIONING_PROFILE_SPECIFIER"]
+  (puts ["profile", id.to_s.encode(xml: :text), profile.to_s.encode(xml: :text)].join("\t"); profiles += 1) if id && profile
+end
+abort "project.yml: no target has both PRODUCT_BUNDLE_IDENTIFIER and PROVISIONING_PROFILE_SPECIFIER" if profiles == 0
+' project.yml)
+sources=() profiles=()
+while IFS=$'\t' read -r kind a b; do
+  case $kind in
+    name) app=$a ;;
+    team) team=$a ;;
+    version) version=$a ;;
+    source) sources+=("$a") ;;
+    profile) profiles+=("$a"$'\t'"$b") ;;
+  esac
+done <<< "$info"
+
+paths=(${sources[@]+"${sources[@]}"} Packages StoreKit project.yml bin/release-gate bin/release-gate-list.txt)
+if [ -n "$(git status --porcelain -- "${paths[@]}")" ]; then
+  echo "Uncommitted changes in ${paths[*]}: commit first, so the build matches a commit." >&2
+  exit 1
+fi
+
+# The build number is the commit count on main: it only grows, and `git rev-list` maps a build back to its commit.
+# An upload of the same commit twice is refused by App Store Connect.
+build=$(git rev-list --count HEAD)
+echo "$app $version ($build), commit $(git rev-parse --short HEAD)"
+
+profile_entries=$(for row in "${profiles[@]}"; do
+  IFS=$'\t' read -r id profile <<< "$row"
+  printf '    <key>%s</key><string>%s</string>\n' "$id" "$profile"
+done)
+out_dir=build/testflight
+rm -rf "$out_dir"
+mkdir -p "$out_dir"
+cat > "$out_dir/ExportOptions.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>method</key><string>app-store-connect</string>
+  <key>destination</key><string>$target</string>
+  <key>teamID</key><string>$team</string>
+  <key>signingStyle</key><string>manual</string>
+  <key>signingCertificate</key><string>Apple Distribution</string>
+  <key>provisioningProfiles</key>
+  <dict>
+$profile_entries
+  </dict>
+  <key>uploadSymbols</key><true/>
+  <key>manageAppVersionAndBuildNumber</key><false/>
+</dict>
+</plist>
+EOF
+
+# The same key bin/asc uses, from the environment or ~/.appstoreconnect/config.
+if [ -z "${ASC_KEY_ID:-}" ] && [ -f "$HOME/.appstoreconnect/config" ]; then
+  ASC_KEY_ID=$(sed -n 's/^ASC_KEY_ID=//p' "$HOME/.appstoreconnect/config")
+  ASC_ISSUER_ID=$(sed -n 's/^ASC_ISSUER_ID=//p' "$HOME/.appstoreconnect/config")
+fi
+# The distribution certificate's own keychain (the access skill, app-store-connect.md, "Distribution signing"): the
+# App Manager key cannot use Apple's cloud-managed certificate, so the export signs with each target's App Store profile.
+signing="$HOME/.appstoreconnect/signing"
+lower=$(echo "$app" | tr '[:upper:]' '[:lower:]')  # tr, not ${app,,}: macOS bash is 3.2
+keychain=$(sed -n 's/^ASC_KEYCHAIN=//p' "$HOME/.appstoreconnect/config" 2>/dev/null | head -1 || true)
+keychain=${ASC_KEYCHAIN:-$keychain}
+if [ -n "$keychain" ]; then
+  case $keychain in /*) ;; *) keychain="$signing/$keychain" ;; esac
+elif [ -f "$signing/$lower.keychain-db" ]; then
+  keychain="$signing/$lower.keychain-db"
+else
+  shopt -s nullglob
+  found=("$signing"/*.keychain-db)
+  shopt -u nullglob
+  [ ${#found[@]} -eq 1 ] || { echo "No signing keychain: ${#found[@]} *.keychain-db in $signing. Set ASC_KEYCHAIN (a file name there, or a full path)." >&2; exit 1; }
+  keychain=${found[0]}
+fi
+password=$(sed -n 's/^ASC_KEYCHAIN_PASSWORD=//p' "$HOME/.appstoreconnect/config" 2>/dev/null || true)
+if [ -n "$password" ]; then security unlock-keychain -p "$password" "$keychain"; fi
+auth=()
+if [ -n "${ASC_KEY_ID:-}" ]; then
+  auth=(-authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8"
+        -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+fi
+
+xcodegen generate --quiet
+xcodebuild -quiet -jobs "${XCODEBUILD_JOBS:-5}" -project "$app.xcodeproj" -scheme "$app" -configuration Release \
+  -derivedDataPath build -clonedSourcePackagesDirPath build/SourcePackages \
+  -destination 'generic/platform=iOS' -archivePath "$out_dir/$app.xcarchive" \
+  -allowProvisioningUpdates ${auth[@]+"${auth[@]}"} CURRENT_PROJECT_VERSION="$build" archive
+bin/release-gate "$out_dir/$app.xcarchive"
+xcodebuild -quiet -exportArchive -archivePath "$out_dir/$app.xcarchive" \
+  -exportOptionsPlist "$out_dir/ExportOptions.plist" -exportPath "$out_dir" -allowProvisioningUpdates ${auth[@]+"${auth[@]}"}
+
+if [ "$target" = upload ]; then
+  echo "Uploaded $version ($build). It shows in App Store Connect › TestFlight once processing finishes (5–30 minutes)."
+else
+  echo "Exported to $out_dir/$app.ipa, not uploaded."
+fi
