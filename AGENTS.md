@@ -33,7 +33,7 @@ The App follows the `ios-app-pipeline` skill with only these Stages: Specificati
 
 The widget extension carries `com.apple.developer.default-data-protection` = `NSFileProtectionComplete` (`docs/spec/widget.md`, decision 5). A build signed without the matching App ID capability and profile fails at signing. Before the first build with it:
 
-1. Turn on Data Protection, level Complete, for the App ID `de.grekko.steuern-ios.FaelligWidget`: in the developer portal, or through the App Store Connect API (`bin/asc`, capability type `DATA_PROTECTION`; unverified whether the API can set the level).
+1. Turn on Data Protection, level Complete, for the App ID `de.grekko.steuern-ios.FaelligWidget`: in the developer portal, or through the App Store Connect API: `bin/asc POST /v1/bundleIdCapabilities body.json` with capability type `DATA_PROTECTION` and settings `[{"key": "DATA_PROTECTION_PERMISSION_LEVEL", "options": [{"key": "COMPLETE_PROTECTION"}]}]` (verified: the API sets the level).
 2. Delete the profile "Steuern iOS FaelligWidget App Store" (an older profile lacks the capability) and run `bin/make-profiles`.
 3. Before the upload, check the archive's extension: `codesign -d --entitlements :- <the archive>/Products/Applications/Steuern.app/PlugIns/FaelligWidget.appex` lists the entitlement. The Simulator build drops entitlements, so only a signed build shows it.
 
