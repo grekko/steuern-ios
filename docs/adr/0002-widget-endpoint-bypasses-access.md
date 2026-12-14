@@ -42,6 +42,6 @@ Steuern's `Api::V1::WidgetController` keeps every guard of a Steuern API endpoin
 ## Consequences
 
 - The app's Widget-Zugang is the token alone (`WidgetZugang`, `WidgetZugangStore`). At every launch the app deletes the two `cf-access-client-*` Keychain accounts that earlier builds wrote.
-- A 403 from Access, which means the bypass is missing or broken, still shows „Widget-Zugang fehlt", as a 401 does.
+- A missing Bypass does not show „Widget-Zugang fehlt". The widget sends no CF headers, so Access may answer with a 302 to its login host instead of a 403. `URLSession` follows that redirect, and `FaelligAPI.outcome` returns `.keepLast` because the host differs. The widget then shows „nicht aktualisiert" (or "unreachable" with nothing cached). Only the Handoff's `curl` check catches a missing Bypass. A 401 from Steuern still shows „Widget-Zugang fehlt".
 - The Handoff to Steuern adds the Bypass policy and amends Steuern ADR 0003 with this exception. Its Done when checks two things with `curl` and no CF headers: `/api/v1/widget` answers 401, and Access still refuses `/api/v1/uebersicht`.
 - Moving the widget back behind Access would reverse every point above and needs the Main Operator's decision.

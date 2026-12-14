@@ -21,7 +21,7 @@ bin/stub-server --self-test || fail "bin/stub-server self-test"
 echo "ok  SteuernKit tests"
 
 xcodegen generate --quiet
-# ponytail: these two turn off sandboxes Xcode and Swift start inside a Worker's sandbox, which macOS refuses to nest
+# ponytail: these two turn off sandboxes Xcode and Swift start inside an agent's sandbox, which macOS refuses to nest
 # (AGENTS.md, Where code goes). Accepted trade-off.
 xcodebuild -quiet -jobs 5 -project Steuern.xcodeproj -scheme Steuern -configuration Debug \
   -destination 'generic/platform=iOS Simulator' -derivedDataPath build -clonedSourcePackagesDirPath build/SourcePackages \

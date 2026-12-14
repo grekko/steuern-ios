@@ -80,7 +80,7 @@ The modal rule covers every form: Neues Jahr, Jahr bearbeiten, Neue Buchung, Buc
 - **Access:** a Cloudflare Access Bypass policy for exactly `steuern.grekko.de/api/v1/widget`. Every other `/api` path stays behind the existing Service Auth application (Steuern ADR 0003). The widget sends no service token, and the bearer token below is the only guard. This is the Main Operator's decision of 2026-12-14 (the Steuern-App's ADR 0002, `grekko/steuern-ios`), and Steuern's ADR 0003 notes it as an exception.
 - **Guards in the controller:** they stay as for every Steuern API endpoint:
   - the token check, in constant time;
-  - the 429 rate limit;
+  - the 429 rate limit, keyed on `request.remote_ip` (`Api::BaseController`, 60 per minute). Behind the Cloudflare tunnel, check that `remote_ip` is the real client IP; if not, key the widget's limit on `CF-Connecting-IP`, so one caller can't hold the widget at 429;
   - 401 without a body;
   - `GET` only;
   - no parameters;
@@ -120,7 +120,8 @@ The modal rule covers every form: Neues Jahr, Jahr bearbeiten, Neue Buchung, Buc
 
 - **The web view:** the app's user agent and Steuern's own session cookie, kept for good (`cookies.signed.permanent`), plus Access's `CF_Authorization`. No `/native/*` writes, no device registration, no push payloads.
 - **The widget:** only `GET /api/v1/widget` with `Authorization: Bearer <widget_api.token>`. No CF-Access headers.
-  - 401 and 403 show „Widget-Zugang fehlt". A 403 comes from Access when the bypass is missing.
+  - 401 and 403 show „Widget-Zugang fehlt".
+  - A missing bypass shows „nicht aktualisiert" instead: Access may answer with a 302 to its login host, `URLSession` follows it, and `FaelligAPI.outcome` returns `.keepLast` because the host differs. The `curl` check in Done when catches a missing bypass.
 
 ## Work
 
@@ -140,6 +141,7 @@ The modal rule covers every form: Neues Jahr, Jahr bearbeiten, Neue Buchung, Buc
 4. **The Cloudflare Access Bypass** for the path `steuern.grekko.de/api/v1/widget`, as its own Access application or policy, so that Service Auth stays on the rest of `/api`.
    - Use the Cloudflare API if the `access` skill's Cloudflare credentials allow it.
    - Otherwise, write it as a step for the Main Operator in the dashboard: Zero Trust › Access › Applications › Add a self-hosted application for `steuern.grekko.de/api/v1/widget` with one Bypass policy, Include Everyone.
+5. **Rate limit on the now-public path (check first).** `/api/v1/widget` is public now. `Api::BaseController`'s `rate_limit to: 60, within: 1.minute` keys on `request.remote_ip`. This is a hypothesis from reading Steuern's code, so check it first: is `remote_ip` the real client IP behind the Cloudflare tunnel? If it isn't, key the widget's limit on `CF-Connecting-IP`, so one caller can't hold the widget at 429.
 
 ## Setup (Main Operator; the values never pass through a chat)
 

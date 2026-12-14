@@ -53,8 +53,9 @@ The answer and its rules are in `README.md`, "Contract with Steuern", section 4.
 - **FW-4** Given a Buchung with a negative Betrag (an Erstattung), then its Betrag is cyan with the „−" sign. A positive Betrag is in the plain text colour. Neither is ever green or red.
 - **FW-5** Given an answer with `anzahl` 0, then both sizes show `widget.nichts_faellig` with `bis` („Nichts fällig bis 15.04.") and the time.
 - **FW-6** Given an answer, then the footer's time is `generated_at` in the device's time zone: „17:04" when that is today, else „14.01. 17:04".
-- **FW-7** Given no Widget-Zugang in the Keychain, or an answer of 401 or 403 (a wrong widget token, or Access answering because the bypass is missing), then the widget shows `widget.zugang_fehlt` and `widget.zugang_einrichten`, and no Buchungen.
+- **FW-7** Given no Widget-Zugang in the Keychain, or an answer of 401 or 403 (a wrong widget token), then the widget shows `widget.zugang_fehlt` and `widget.zugang_einrichten`, and no Buchungen.
   - Without a Zugang it sends no request.
+  - A missing Access Bypass does not show this state. The widget sends no CF headers, so Access may answer with a 302 to its login host. `URLSession` follows it, and `FaelligAPI.outcome` returns `.keepLast` because the host differs. The widget then shows „nicht aktualisiert" (or "unreachable" with nothing cached). The Handoff's `curl` check catches a missing Bypass.
   - A tap opens the Widget-Zugang sheet (decision 8).
 - **FW-8** Given the Widget-Zugang sheet (`browse.md`, AB-15), then it shows:
   - `widgetzugang.hint`;
