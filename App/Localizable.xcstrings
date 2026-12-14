@@ -1,5 +1,171 @@
 {
   "sourceLanguage" : "de",
-  "strings" : {},
+  "strings" : {
+    "error.offline.body" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Steuern ist gerade nicht erreichbar."
+          }
+        }
+      }
+    },
+    "error.offline.title" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Keine Verbindung"
+          }
+        }
+      }
+    },
+    "error.retry" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Erneut versuchen"
+          }
+        }
+      }
+    },
+    "tab.finanzamt" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Finanzamt"
+          }
+        }
+      }
+    },
+    "tab.jahre" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Jahre"
+          }
+        }
+      }
+    },
+    "tab.uebersicht" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Übersicht"
+          }
+        }
+      }
+    },
+    "widgetzugang.button" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Widget-Zugang"
+          }
+        }
+      }
+    },
+    "widgetzugang.fertig" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Fertig"
+          }
+        }
+      }
+    },
+    "widgetzugang.gespeichert" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Gespeichert."
+          }
+        }
+      }
+    },
+    "widgetzugang.hint" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Kopiere auf dem Mac den Widget-Token, beim ersten Mal mit Client ID und Client Secret, und setze ihn hier ein."
+          }
+        }
+      }
+    },
+    "widgetzugang.keychain" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Nicht gespeichert, der Schlüsselbund hat abgelehnt. Bitte noch einmal einsetzen."
+          }
+        }
+      }
+    },
+    "widgetzugang.stand.da" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Zugang ist gespeichert."
+          }
+        }
+      }
+    },
+    "widgetzugang.stand.fehlt" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Noch kein Zugang gespeichert."
+          }
+        }
+      }
+    },
+    "widgetzugang.title" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Widget-Zugang"
+          }
+        }
+      }
+    },
+    "widgetzugang.ungueltig" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Erwartet: eine Zeile oder drei Zeilen. Nichts gespeichert."
+          }
+        }
+      }
+    }
+  },
   "version" : "1.0"
 }

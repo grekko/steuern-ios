@@ -21,6 +21,9 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     private var pathConfigurationReloaded = false
     /// A widget tap that arrived before the tab bar or the sign-in: opened once a signed-in page has rendered.
     private var pendingTab: SteuernTab?
+    /// A Widget-Zugang tap that arrived before a signed-in page rendered (FW-7 on a cold start): presented once the
+    /// other tabs have started, because a navigator's first visit dismisses whatever the tab bar presents.
+    private var pendingWidgetZugang = false
     /// The tab root `switchTo` is routing: its proposal is taken as is, not switched again (the login page it
     /// replaces is still the one shown).
     private var routingRoot: URL?
@@ -114,6 +117,10 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
             pendingTab = nil
             switchTo(tab)
         }
+        if pendingWidgetZugang {
+            pendingWidgetZugang = false
+            showWidgetZugang()
+        }
     }
 
     // MARK: Logins, other sites, the Widget-Zugang
@@ -139,7 +146,8 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     func open(_ url: URL) {
         guard url.scheme == "steuern-app" else { return }
         switch url.host() {
-        case "widget-zugang": showWidgetZugang()
+        case "widget-zugang":
+            if othersStarted, tabBar != nil { showWidgetZugang() } else { pendingWidgetZugang = true }
         default: switchTo(.uebersicht)
         }
     }

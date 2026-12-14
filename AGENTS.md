@@ -41,6 +41,8 @@ Coding agents write all code here. The glossary and the ADRs are how a human ste
 ### Language
 
 - Native strings are in German, like the Steuern web UI, in a String Catalog. Repo docs are English.
+  - The Fällig-Widget's row texts in SteuernKit are the exception (ADR 0001).
+  - `xcodebuild` doesn't write the catalogs. After adding or changing a `String(localized:)`, build Debug, then run `xcrun xcstringstool sync <target folder>/Localizable.xcstrings --stringsdata <that target's *.stringsdata under build/Build/Intermediates.noindex>` and commit the result.
 
 ### Privacy
 

@@ -4,7 +4,7 @@
     bin/make-profiles               for each profile row: find or create the bundle ID, create the profile, install it
     bin/make-profiles --self-test   runs against a fake bin/asc call and a temporary HOME; no network
 
-An App Store Connect write: auto mode refuses it for Sessions, so it needs the Main Operator's approval.
+An App Store Connect write: ask the Main Operator before each run (nothing refuses it in a Worker).
 Safe to run again: a bundle ID or profile that exists is left alone (an existing profile is not reinstalled;
 Xcode's -allowProvisioningUpdates or the developer portal fetches it). Delete a profile to remake it, e.g. after
 turning on a portal-only capability (Time Sensitive Notifications), which a profile made earlier lacks.

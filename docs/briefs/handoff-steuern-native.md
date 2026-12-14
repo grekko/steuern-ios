@@ -60,7 +60,7 @@ The modal rule covers every form: Neues Jahr, Jahr bearbeiten, Neue Buchung, Buc
 
   The 422 render on an error stays as it is. Three actions keep their plain redirect:
   - `sessions#create`: the login isn't a sheet (the `^/session` rule);
-  - `tabellen_imports#create`: its result page shows in the import sheet, and the sheet's own links lead on (AB-4, AB-9);
+  - `tabellen_imports#create`: its redirect goes to the Import-Ergebnis page, which isn't a form. Hotwire Native closes the import sheet and pushes the Import-Ergebnis onto the Jahre tab, with a back button „Jahre" (AB-9). `refresh_or_redirect_to` would close the sheet and reload Jahre instead, and the Probelauf's result would be lost;
   - `buchungen#gebucht`: it posts from the list, not from a sheet (AB-7).
 
   How and why:

@@ -10,5 +10,7 @@ present linked SafariServices.framework
 
 # The Debug hooks (App/Debug/)
 debug-only Steuern Debug hooks active: baseURL override
+# The Fällig-Widget's Debug base URL (FaelligWidget/FaelligWidget.swift, FaelligProvider.api)
+debug-only FaelligWidget Debug base URL override
 
 no-storekit no in-app purchases

@@ -49,6 +49,35 @@ struct FaelligTests {
         #expect(one.counts == "1 offen")
     }
 
+    /// FW-5: nothing due. No rows, no footer; the widget shows „Nichts fällig bis 15.04.".
+    @Test func emptyPayload() throws {
+        let json = #"{"generated_at":"2030-01-15T17:04:00+01:00","bis":"2030-04-15","summe":"0","anzahl":0,"ohne_betrag":0,"naechste":[]}"#
+        let none = try Faellig.decode(Data(json.utf8))
+        #expect(none.rows(limit: 3, now: day("2030-01-15"), in: berlin).isEmpty)
+        #expect(none.footer(shown: 3) == "")
+        #expect(none.faelligBis(now: day("2030-01-15"), in: berlin) == "15.04.")
+    }
+
+    /// A null or malformed Fälligkeit is never „überfällig" and shows „–"; a null art_label shows „–"; a Betrag that
+    /// isn't a number shows „Betrag offen".
+    @Test func oddFields() throws {
+        let json = #"""
+        {"generated_at":null,"bis":"2030-04-15","summe":null,"anzahl":3,"ohne_betrag":0,"naechste":[
+          {"id":1,"art":null,"art_label":null,"zeitraum":"2029","faelligkeit":null,"betrag":"abc"},
+          {"id":2,"art":"x","art_label":"X","zeitraum":null,"faelligkeit":"1","betrag":"1"},
+          {"id":3,"art":"x","art_label":"X","zeitraum":null,"faelligkeit":"2030/01/01","betrag":"1"}]}
+        """#
+        let rows = try Faellig.decode(Data(json.utf8)).rows(limit: 3, now: day("2030-01-15"), in: berlin)
+        #expect(rows[0].label == "– 2029")
+        #expect(rows[0].date == "–")
+        #expect(!rows[0].overdue)
+        #expect(rows[0].betrag == "Betrag offen")
+        #expect(rows[1].date == "–")
+        #expect(!rows[1].overdue)
+        #expect(rows[2].date == "–")
+        #expect(!rows[2].overdue)
+    }
+
     /// FW-1, FW-3: label, then the date, or „überfällig" before today.
     @Test func rowsWithOverdue() {
         let rows = faellig.rows(limit: 3, now: day("2030-01-15"), in: berlin)
@@ -85,9 +114,7 @@ struct FaelligTests {
     }
 
     /// FW-2: "+1 weitere" beyond the rows shown.
-    @Test func weitere() {
-        #expect(faellig.weitere(shown: 3) == "+1 weitere")
-        #expect(faellig.weitere(shown: 4) == nil)
+    @Test func footer() {
         #expect(faellig.footer(shown: 3) == "+1 weitere · 1 ohne Betrag")
         #expect(faellig.footer(shown: 4) == "1 ohne Betrag")
     }
@@ -110,6 +137,8 @@ struct FaelligTests {
         #expect(Faellig.euro(Decimal(string: "0")) == "0,00 €")
         #expect(Faellig.euro(Decimal(string: "1234567.005")) == "1.234.567,01 €")
         #expect(Faellig.euro(nil) == "Betrag offen")
+        #expect(Faellig.euro(Decimal(string: "-0.005")) == "\u{2212}0,01 €")
+        #expect(Faellig.euro(Decimal(string: "-0.004")) == "0,00 €")
     }
 }
 
@@ -147,6 +176,7 @@ struct FaelligAPITests {
         #expect(api.outcome(data: Data("<html>".utf8), response: response(200, type: "text/html")) == .keepLast)
         #expect(api.outcome(data: data, response: response(200, host: "grekko.cloudflareaccess.com")) == .keepLast)
         #expect(api.outcome(data: nil, response: nil) == .keepLast)
+        #expect(api.outcome(data: data, response: response(200, host: "steuern.grekko.de:8443")) == .keepLast)
     }
 }
 
@@ -219,6 +249,9 @@ struct LinkPolicyTests {
         #expect(LinkPolicy.destination(of: URL(string: "https://depot.grekko.de/cdn-cgi/access/authorized")!, base: base) == .accessLogin)
         #expect(LinkPolicy.destination(of: URL(string: "https://www.elster.de/")!, base: base) == .external)
         #expect(LinkPolicy.destination(of: URL(string: "mailto:a@b.de")!, base: base) == .external)
+        #expect(LinkPolicy.destination(of: URL(string: "https://depot.grekko.de/jahre")!, base: base) == .external)
+        #expect(LinkPolicy.destination(of: URL(string: "http://steuern.grekko.de/jahre")!, base: base) == .external)
+        #expect(LinkPolicy.destination(of: URL(string: "http://depot.grekko.de/cdn-cgi/access/authorized")!, base: base) == .external)
     }
 
     @Test func jwtExpiry() {

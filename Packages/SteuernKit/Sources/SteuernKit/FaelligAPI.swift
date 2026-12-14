@@ -28,9 +28,10 @@ public struct FaelligAPI: Sendable {
         return request
     }
 
-    /// Only an answer from the base URL's host counts.
+    /// Only an answer from the base URL's host and port counts.
     public func outcome(data: Data?, response: URLResponse?) -> Outcome {
-        guard let http = response as? HTTPURLResponse, http.url?.host() == base.host() else { return .keepLast }
+        guard let http = response as? HTTPURLResponse, http.url?.host() == base.host(), http.url?.port == base.port
+        else { return .keepLast }
         if http.statusCode == 401 || http.statusCode == 403 { return .needsZugang }
         guard http.statusCode == 200, let data, let faellig = try? Faellig.decode(data) else { return .keepLast }
         return .faellig(faellig)

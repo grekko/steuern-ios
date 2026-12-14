@@ -1,13 +1,10 @@
+import os
 import SteuernKit
 import SwiftUI
 import WidgetKit
 
 /// The Fällig-Widget (spec widget.md): what the Übersicht shows, small and medium, on a black background.
 @main
-struct FaelligWidgetBundle: WidgetBundle {
-    var body: some Widget { FaelligWidget() }
-}
-
 struct FaelligWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "Faellig", provider: FaelligProvider()) { entry in
@@ -37,7 +34,10 @@ struct FaelligProvider: TimelineProvider {
 
     var api: FaelligAPI {
         #if DEBUG
+        // Debug-only: the stub server's URL from the build setting STEUERN_BASE_URL. The log line is the Release
+        // gate's sentinel for this hook (bin/release-gate-list.txt).
         if let text = Bundle.main.object(forInfoDictionaryKey: "SteuernBaseURL") as? String, let url = URL(string: text) {
+            Logger(subsystem: "de.grekko.steuern-ios", category: "widget").notice("FaelligWidget Debug base URL override")
             return FaelligAPI(base: url)
         }
         #endif
@@ -77,7 +77,7 @@ struct FaelligProvider: TimelineProvider {
         let answer = try? await URLSession.shared.data(for: request)
         switch api.outcome(data: answer?.0, response: answer?.1) {
         case .faellig(let faellig):
-            UserDefaults.standard.set(faellig.encoded(), forKey: Self.cacheKey)
+            UserDefaults.standard.set(answer?.0, forKey: Self.cacheKey)  // Steuern's own JSON, decoded again by last()
             return FaelligEntry(date: now, state: .faellig(faellig, stale: false))
         case .needsZugang:
             return FaelligEntry(date: now, state: .needsZugang)
@@ -221,15 +221,17 @@ private struct MediumView: View {
                     HStack(spacing: 6) {
                         Text(row.label).font(.system(size: 12)).lineLimit(1).truncationMode(.tail)
                         Spacer(minLength: 4)
+                        // Fixed widths keep the date column in place whatever the Betrag's width; a wide Betrag shrinks.
                         Text(row.date)
                             .font(.system(size: 12).monospacedDigit())
                             .foregroundStyle(row.overdue ? Palette.overdue : Palette.muted)
-                            .lineLimit(1)
+                            .lineLimit(1).fixedSize()
+                            .frame(width: 66, alignment: .trailing)
                         Text(row.betrag)
                             .font(.system(size: 12).monospacedDigit())
                             .foregroundStyle(row.tone == .erstattung ? Palette.erstattung : .white)
-                            .frame(minWidth: 86, alignment: .trailing)
-                            .lineLimit(1).minimumScaleFactor(0.85)
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                            .frame(width: 90, alignment: .trailing)
                             .privacySensitive()
                     }
                 }

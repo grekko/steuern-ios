@@ -1,5 +1,94 @@
 {
   "sourceLanguage" : "de",
-  "strings" : {},
+  "strings" : {
+    "widget.beschreibung" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Was beim Finanzamt als Nächstes fällig ist."
+          }
+        }
+      }
+    },
+    "widget.faellig_bis" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Fällig bis %@"
+          }
+        }
+      }
+    },
+    "widget.name" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Fällig"
+          }
+        }
+      }
+    },
+    "widget.nicht_aktualisiert" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ · nicht aktualisiert"
+          }
+        }
+      }
+    },
+    "widget.nicht_erreichbar" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Steuern nicht erreichbar"
+          }
+        }
+      }
+    },
+    "widget.nichts_faellig" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Nichts fällig bis %@"
+          }
+        }
+      }
+    },
+    "widget.zugang_einrichten" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "In der App einrichten"
+          }
+        }
+      }
+    },
+    "widget.zugang_fehlt" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Widget-Zugang fehlt"
+          }
+        }
+      }
+    }
+  },
   "version" : "1.0"
 }

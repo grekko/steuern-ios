@@ -27,14 +27,6 @@ public struct Faellig: Codable, Equatable, Sendable {
         return try decoder.decode(Faellig.self, from: data)
     }
 
-    /// For the extension's cache of the last good answer.
-    public func encoded() -> Data {
-        let encoder = JSONEncoder()
-        encoder.keyEncodingStrategy = .convertToSnakeCase
-        encoder.dateEncodingStrategy = .iso8601
-        return try! encoder.encode(self)
-    }
-
     /// How a Betrag is coloured (FW-4): an Erstattung cyan with its „−", everything else plain. Never green or red.
     public enum Tone: Sendable { case plain, erstattung }
 
@@ -63,26 +55,24 @@ public struct Faellig: Codable, Equatable, Sendable {
         return ohneBetrag > 0 ? "\(offen) · \(ohneBetrag) ohne Betrag" : offen
     }
 
-    /// „+1 weitere" when more are open than `shown` rows show.
-    public func weitere(shown: Int) -> String? {
-        anzahl > shown ? "+\(anzahl - shown) weitere" : nil
-    }
-
     /// The medium widget's footer text (FW-2): „+1 weitere · 1 ohne Betrag", each part only when there is one.
     public func footer(shown: Int) -> String {
-        [weitere(shown: shown), ohneBetrag > 0 ? "\(ohneBetrag) ohne Betrag" : nil].compactMap { $0 }.joined(separator: " · ")
+        [anzahl > shown ? "+\(anzahl - shown) weitere" : nil, ohneBetrag > 0 ? "\(ohneBetrag) ohne Betrag" : nil]
+            .compactMap { $0 }.joined(separator: " · ")
     }
 
     /// The first `limit` Buchungen in Steuern's order (by Fälligkeit, overdue first).
     public func rows(limit: Int, now: Date, in zone: TimeZone = .current) -> [Row] {
         let today = Self.dayString(now, in: zone)
         return naechste.prefix(limit).map { buchung in
-            let overdue = buchung.faelligkeit.map { $0 < today } ?? false
+            // Only a real „yyyy-MM-dd" counts: a malformed Fälligkeit is never „überfällig" and shows „–".
+            let iso = buchung.faelligkeit.flatMap { $0.wholeMatch(of: /\d{4}-\d{2}-\d{2}/) != nil ? $0 : nil }
+            let overdue = iso.map { $0 < today } ?? false
             let betrag = buchung.betrag.decimal
             return Row(
                 id: buchung.id,
                 label: [buchung.artLabel ?? "–", buchung.zeitraum].compactMap { $0 }.joined(separator: " "),
-                date: overdue ? "überfällig" : buchung.faelligkeit.flatMap { Self.date($0, now: now, in: zone) } ?? "–",
+                date: overdue ? "überfällig" : iso.flatMap { Self.date($0, now: now, in: zone) } ?? "–",
                 overdue: overdue,
                 betrag: Self.euro(betrag),
                 tone: (betrag ?? 0) < 0 ? .erstattung : .plain)

@@ -44,10 +44,16 @@ struct WidgetZugangView: View {
     /// FW-9, FW-10: write, empty the clipboard, reload the widget. FW-11: anything else writes nothing and keeps the
     /// clipboard.
     private func save(_ text: String?) {
-        let paste = WidgetZugang.paste(text)
-        guard paste != .invalid, WidgetZugangStore.write(paste) else {
+        switch WidgetZugangStore.write(WidgetZugang.paste(text)) {
+        case .invalid:
             message = String(localized: "widgetzugang.ungueltig", defaultValue: "Erwartet: eine Zeile oder drei Zeilen. Nichts gespeichert.")
             return
+        case .keychainFailed:
+            // The paste was right; the Keychain refused it. Keep the clipboard for another try.
+            message = String(localized: "widgetzugang.keychain", defaultValue: "Nicht gespeichert, der Schlüsselbund hat abgelehnt. Bitte noch einmal einsetzen.")
+            return
+        case .saved:
+            break
         }
         UIPasteboard.general.items = []
         WidgetCenter.shared.reloadAllTimelines()

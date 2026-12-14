@@ -4,7 +4,7 @@
     bin/testflight-group               find or create the group, then add the user unless already in it
     bin/testflight-group --self-test   runs against a fake bin/asc call; no network
 
-An App Store Connect write: auto mode refuses it for Sessions, so it needs the Main Operator's approval.
+An App Store Connect write: ask the Main Operator before each run (nothing refuses it in a Worker).
 Safe to run again: an existing group (same name) is reused, and a user already in it is not added twice.
 The tester is the first user `GET /v1/users` lists: on a one-person team, the Main Operator.
 No placeholders: the App's App Store Connect id is looked up from the bundle ID of project.yml's `type: application`

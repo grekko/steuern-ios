@@ -37,7 +37,9 @@ The stub takes the made-up Zugang `stub`, `stub-id`, `stub-secret`.
 
 1. Long-press an empty spot of the Home Screen with `"duration": 2000` to enter edit mode.
 2. Add the widget: Bearbeiten › Widget hinzufügen › Steuern.
-   - The gallery can come up empty. Then long-press the app's icon and pick a widget size.
+   - The gallery's search result for Steuern is missing from `bin/mcp.py`'s element listing. Tap it by its position, read from a screenshot.
+   - The gallery can come up empty. Then long-press the app's icon and pick a widget size (`Small widget`, `Medium-sized widget`).
+   - An app that was never launched offers no widget sizes: launch it once first.
 3. Which state to check:
    - `STUB_WIDGET=down` when starting the stub shows FW-12.
    - No Zugang shows FW-7.
@@ -61,12 +63,30 @@ Run against the stub. Spec IDs: `docs/spec/browse.md` and `docs/spec/widget.md`.
 | AB-13 | Any page | No web nav links; „Abmelden" at the bottom |
 | AB-15, FW-8 to FW-11 | 🔑 on the Übersicht | As „The Widget-Zugang" above |
 | FW-1 to FW-6 | Small and medium widget | As `widget.md`; orange „überfällig", cyan Erstattung |
-| FW-7 | Widget without a Zugang; tap it | „Widget-Zugang fehlt"; the tap opens the 🔑 sheet |
+| FW-7 | Widget without a Zugang (`xcrun simctl keychain "$udid" reset`); tap it with the app running, after `simctl terminate`, and on a fresh install | „Widget-Zugang fehlt"; each tap opens the Widget-Zugang sheet, on a cold start after any login. A fresh install offers no widget yet, so open `steuern-app://widget-zugang` with `xcrun simctl openurl` instead |
+| FW-13 | Not on the simulator | StandBy needs a charging iPhone on its side, which the simulator can't do. Check it on the iPhone: amounts redacted, labels and dates kept |
 | FW-12 | Stub restarted with `STUB_WIDGET=down` | Last answer, yellow „… · nicht aktualisiert" |
+| FW-2 wide | Stub with `STUB_WIDGET_PAYLOAD` holding six-digit Beträge | The date column stays in place; a wide Betrag shrinks |
 
 ## Last run
 
-2026-12-13, iPhone 17, iOS 27.0, `bin/stub-server`.
+2026-12-14, iPhone 17, iOS 27.0, `bin/stub-server`, after the QA fixes. QA ran AB-4, AB-7, FW-2 and FW-5 (medium) itself on 3c8024f, and they passed.
 
-- **Passed:** AB-1, AB-2 (quit and relaunch, no login; the log shows „CF_Authorization kept until …"), AB-3, AB-4, AB-6 (sheet, save and delete with their notices), AB-8 (native alert; „Cancel"/„OK" because the simulator runs in English), AB-11, AB-13, AB-15, AB-16, FW-1 (small), FW-2 (medium), FW-3, FW-4, FW-9, FW-10, FW-11 and FW-12.
-- **Not run on the simulator:** AB-7, AB-9, AB-10, AB-12, FW-5, FW-7 and FW-13. The Kit tests cover FW-5's text and FW-7's classification.
+- **Passed:**
+  - AB-1, from a fresh install with an empty keychain;
+  - AB-2;
+  - AB-3;
+  - AB-6: the sheet, saving with „Gespeichert.", and the 422 that keeps the sheet with „Fehler: bitte prüfen.";
+  - AB-8: the native alert, then „Gelöscht.";
+  - AB-11: stub stopped, then „Erneut versuchen";
+  - AB-13;
+  - AB-15 and FW-8 to FW-11;
+  - FW-1, small;
+  - FW-2, medium, also with wide Beträge;
+  - FW-3, FW-4, FW-5, FW-6 and FW-12;
+  - FW-7, cold, warm and on a fresh install.
+- **Not run on the simulator:**
+  - AB-9: needs CSV files in the simulator's Files app;
+  - AB-10: needs a link to another site;
+  - AB-12: needs an expired Access session;
+  - FW-13: StandBy, see the table.

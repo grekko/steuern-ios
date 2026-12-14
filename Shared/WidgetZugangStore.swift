@@ -20,16 +20,28 @@ enum WidgetZugangStore {
         WidgetZugang(apiToken: value(.apiToken), clientID: value(.clientID), clientSecret: value(.clientSecret))
     }
 
-    /// Writes what a paste holds (FW-9, FW-10); false when the paste is invalid or the Keychain refused.
-    static func write(_ paste: WidgetZugang.Paste) -> Bool {
+    enum WriteResult { case saved, invalid, keychainFailed }
+
+    /// Writes what a paste holds (FW-9, FW-10), all of it or nothing: when the Keychain refuses one value, the values
+    /// written before it go back to what they were.
+    static func write(_ paste: WidgetZugang.Paste) -> WriteResult {
+        let values: [(Account, String)]
         switch paste {
         case let .all(apiToken, clientID, clientSecret):
-            return set(.apiToken, apiToken) && set(.clientID, clientID) && set(.clientSecret, clientSecret)
+            values = [(.apiToken, apiToken), (.clientID, clientID), (.clientSecret, clientSecret)]
         case let .tokenOnly(apiToken):
-            return set(.apiToken, apiToken)
+            values = [(.apiToken, apiToken)]
         case .invalid:
-            return false
+            return .invalid
         }
+        let before = values.map { account, _ in (account, value(account)) }
+        for (account, new) in values where !set(account, new) {
+            for (account, old) in before {
+                if let old { _ = set(account, old) } else { SecItemDelete(query(account) as CFDictionary) }
+            }
+            return .keychainFailed
+        }
+        return .saved
     }
 
     private static func query(_ account: Account) -> [String: Any] {
