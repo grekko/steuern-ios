@@ -90,7 +90,14 @@ The modal rule covers every form: Neues Jahr, Jahr bearbeiten, Neue Buchung, Buc
   - `internal_api.token` gets 401 here.
   - `widget_api.token` gets 401 on every other API endpoint.
   - 128 hex characters.
-- **Access:** behind the existing Service Auth application on `steuern.grekko.de/api` (Steuern ADR 0003). The Main Operator adds the iPhone's own service token, `steuern iphone-widget`, to its policy. The Mac's service token stays the Mac's.
+- **Access:** a Cloudflare Access Bypass policy for exactly `steuern.grekko.de/api/v1/widget`. Every other `/api` path stays behind the existing Service Auth application (Steuern ADR 0003). The widget sends no service token, and the bearer token below is the only guard. This is the Main Operator's decision of 2026-12-14 (this repo's ADR 0002), and Steuern's ADR 0003 notes it as an exception.
+- **Guards in the controller:** they stay as for every Steuern API endpoint:
+  - the token check, in constant time;
+  - the 429 rate limit;
+  - 401 without a body;
+  - `GET` only;
+  - no parameters;
+  - no logging of the answer.
 - **Data:** the same `Uebersicht` model as the home page and `/api/v1/uebersicht`, so the widget never shows different figures from the Übersicht. That includes its planning of the coming USt-VA Buchungen (`decisions.md`, open question 1).
 - **Logging:** the answer is never logged and Sentry gets no body (ADR 0003, decision 1). The endpoint takes no parameters.
 
@@ -114,17 +121,19 @@ The modal rule covers every form: Neues Jahr, Jahr bearbeiten, Neue Buchung, Buc
 
 - Tests:
   - the widget endpoint's 401 for no token, the internal token and a wrong one, and the 200 shape;
+  - after the deploy, `curl` without CF headers: `/api/v1/widget` answers 401, not a Cloudflare login page, and Access still refuses `/api/v1/uebersicht`;
   - the widget token's 401 on another endpoint;
   - the path configuration's JSON;
   - every page answers 200 with the Hotwire Native user agent (`native_test.rb`).
-- `docs/api.md` names the Mac's Keychain item `steuern-widget-api-token` and the dashboard name of the iPhone's service token (`steuern iphone-widget`), never a value (`rails-nas-app/reference/api.md`, Setup).
+- `docs/api.md` names the Mac's Keychain item `steuern-widget-api-token`, never a value (`rails-nas-app/reference/api.md`, Setup). It says that Access bypasses `/api/v1/widget`, which the bearer token alone guards.
 - Steuern's `CLAUDE.md` and `docs/spec.md` both say "No Hotwire Native app is planned". Both change to name the Steuern-App and this repo. Changing that `CLAUDE.md` line is the Main Operator's to approve: it comes with this Specification's approval.
 - An ADR for Turbo and the native app, and the glossary term Steuern-App, pointing here.
 
 ### What the app sends and expects
 
 - **The web view:** the app's user agent and Steuern's own session cookie, kept for good (`cookies.signed.permanent`), plus Access's `CF_Authorization`. No `/native/*` writes, no device registration, no push payloads.
-- **The widget:** only `GET /api/v1/widget` with `Authorization: Bearer <widget_api.token>`, `CF-Access-Client-Id` and `CF-Access-Client-Secret`.
+- **The widget:** only `GET /api/v1/widget` with `Authorization: Bearer <widget_api.token>`. No CF-Access headers.
+  - 401 and 403 show „Widget-Zugang fehlt". A 403 comes from Access when the bypass is missing.
 
 ## Open questions
 
@@ -132,4 +141,11 @@ All five are defaulted to their recommendation in `decisions.md`, "Open question
 
 ## Copy awaiting approval
 
-None. Approved copy: `approved-copy-2026-12-13.md`.
+Approved copy: `approved-copy-2026-12-13.md`. ADR 0002 changes two approved strings, because the paste is now one line. The Main Operator approves them at the merge:
+
+| Key | Approved text | New text |
+|---|---|---|
+| `widgetzugang.hint` | Kopiere auf dem Mac den Widget-Token, beim ersten Mal mit Client ID und Client Secret, und setze ihn hier ein. | Kopiere auf dem Mac den Widget-Token und setze ihn hier ein. |
+| `widgetzugang.ungueltig` | Erwartet: eine Zeile oder drei Zeilen. Nichts gespeichert. | Erwartet: eine Zeile, der Widget-Token. Nichts gespeichert. |
+
+Every other string, including `widgetzugang.keychain`, still fits as approved.

@@ -45,3 +45,16 @@ Specification approved by the Main Operator on 2026-12-13 as written, with its d
 The Main Operator approved the Implementation with corrections 1–4 on 2026-12-14.
 
 The Main Operator approved the new string `widgetzugang.keychain` as written on 2026-12-14 („Nicht gespeichert, der Schlüsselbund hat abgelehnt. Bitte noch einmal einsetzen."); it is in `approved-copy-2026-12-13.md`.
+
+## The widget bypasses Access (2026-12-14)
+
+The Main Operator decided on 2026-12-14 that the Fällig-Widget no longer sends a Cloudflare Access service token. They asked for it to be simpler, with a bypass for the widget and a plain bearer token. The decision and its trade-off are in ADR 0002. What changed:
+- Access gets a Bypass policy for exactly `steuern.grekko.de/api/v1/widget`. Every other `/api` path stays behind Service Auth.
+- The widget sends only `Authorization: Bearer <widget_api.token>`.
+- The Widget-Zugang is the token alone, pasted as one line.
+  - FW-9 now covers that one line.
+  - FW-10, the token-only paste next to a kept service token, is dropped.
+  - FW-11 refuses anything else.
+- The app deletes the two old `cf-access-client-*` Keychain accounts at every launch.
+- `widgetzugang.hint` and `widgetzugang.ungueltig` change, and wait in `README.md`, "Copy awaiting approval".
+- The setup no longer has a Cloudflare step for the iPhone. The `steuern iphone-widget` service token is no longer needed.

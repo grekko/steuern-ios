@@ -27,11 +27,11 @@ How to run and check the App on a simulator. Logic in `Packages/SteuernKit` is c
 
 ## The Widget-Zugang on the simulator
 
-The stub takes the made-up Zugang `stub`, `stub-id`, `stub-secret`.
+The stub takes the made-up widget token `stub`. Access doesn't guard `/api/v1/widget` (ADR 0002), so there is no service token.
 
-1. Put it on the simulator's clipboard: `printf 'stub\nstub-id\nstub-secret\n' | xcrun simctl pbcopy "$udid"`.
+1. Put it on the simulator's clipboard: `printf 'stub\n' | xcrun simctl pbcopy "$udid"`.
 2. In the app, tap the Übersicht's 🔑 button (`Widget-Zugang`), then the paste button (`Einsetzen`).
-3. A one-line paste (`printf 'stub\n'`) checks FW-10. `printf 'a\nb\n'` checks FW-11.
+3. `printf 'a\nb\n'` and the old three-line paste `printf 'stub\nstub-id\nstub-secret\n'` check FW-11.
 
 ## The Fällig-Widget
 
@@ -62,7 +62,7 @@ Run against the stub. Spec IDs: `docs/spec/browse.md` and `docs/spec/widget.md`.
 | AB-11 | Open `/kaputt` through a link (or stop the stub) | „Keine Verbindung", „Erneut versuchen" reloads |
 | AB-12 | On the Übersicht, `bin/mcp.py mobile_swipe_on_screen` with direction `down` | The page reloads: one more `GET /` in the stub's log |
 | AB-13 | Any page | No web nav links; „Abmelden" at the bottom |
-| AB-15, FW-8 to FW-11 | 🔑 on the Übersicht | As „The Widget-Zugang" above |
+| AB-15, FW-8, FW-9, FW-11 | 🔑 on the Übersicht | As „The Widget-Zugang" above |
 | FW-1 to FW-6 | Small and medium widget | As `widget.md`; orange „überfällig", cyan Erstattung |
 | FW-7 | Widget without a Zugang (`xcrun simctl keychain "$udid" reset`); tap it with the app running, after `simctl terminate`, and on a fresh install | „Widget-Zugang fehlt"; each tap opens the Widget-Zugang sheet, on a cold start after any login. A fresh install offers no widget yet, so open `steuern-app://widget-zugang` with `xcrun simctl openurl` instead |
 | FW-13 | Not on the simulator | StandBy needs a charging iPhone on its side, which the simulator can't do. Check it on the iPhone: amounts redacted, labels and dates kept |
@@ -81,12 +81,20 @@ Run against the stub. Spec IDs: `docs/spec/browse.md` and `docs/spec/widget.md`.
   - AB-8: the native alert, then „Gelöscht.";
   - AB-11: stub stopped, then „Erneut versuchen";
   - AB-13;
-  - AB-15 and FW-8 to FW-11;
+  - AB-15 and FW-8 to FW-11, before ADR 0002;
   - FW-1, small;
   - FW-2, medium, also with wide Beträge;
   - FW-3, FW-4, FW-5, FW-6 and FW-12;
   - AB-12, on 2026-12-14 afternoon: a drag down on the Übersicht reloaded it, with one more `GET /` in the stub's log;
   - FW-7, cold, warm and on a fresh install.
+- **Re-run on 2026-12-14 afternoon, after ADR 0002 made the widget send only its bearer token, all passed:**
+  - FW-7: „Widget-Zugang fehlt" with an empty keychain, and a tap opens the Widget-Zugang sheet, warm and cold;
+  - FW-8: the new `widgetzugang.hint`;
+  - FW-9: one line saves, empties the clipboard, and the widget then loads from the stub with no CF headers;
+  - FW-10: dropped;
+  - FW-11: two lines and the old three-line paste are refused with the new `widgetzugang.ungueltig`, and the clipboard stays;
+  - FW-12.
+- **Not checked on the simulator:** the launch-time deletion of the old `cf-access-client-*` Keychain accounts. `simctl` can't read the Keychain, and this run started from a reset one.
 - **Not run on the simulator:**
   - AB-9: needs CSV files in the simulator's Files app;
   - AB-10: needs a link to another site;

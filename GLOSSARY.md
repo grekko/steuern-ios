@@ -11,5 +11,5 @@ The Home Screen widget showing what the Übersicht shows: the total due up to it
 _Avoid_: Übersicht-Widget, tax widget
 
 **Widget-Zugang**:
-The three secrets the Fällig-Widget sends: Steuern's widget bearer token and the Cloudflare Access service token of this iPhone (Client ID, Client Secret). Kept in the shared Keychain; set on the app's native „Widget-Zugang" screen.
+The secret the Fällig-Widget sends: Steuern's widget bearer token. Kept in the shared Keychain; set on the app's native „Widget-Zugang" screen. Until 2026-12-14 it also held this iPhone's Cloudflare Access service token (ADR 0002).
 _Avoid_: API key, login

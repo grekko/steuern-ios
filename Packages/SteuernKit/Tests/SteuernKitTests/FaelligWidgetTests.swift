@@ -145,7 +145,7 @@ struct FaelligTests {
 @Suite("Fällig-Widget: request and answer (FW-7, FW-12)")
 struct FaelligAPITests {
     let api = FaelligAPI(base: URL(string: "https://steuern.grekko.de")!)
-    let zugang = WidgetZugang(apiToken: "t0ken", clientID: "id.access", clientSecret: "s3cret")
+    let zugang = WidgetZugang(apiToken: "t0ken")
 
     func response(_ status: Int, host: String = "steuern.grekko.de", type: String = "application/json") -> HTTPURLResponse {
         HTTPURLResponse(url: URL(string: "https://\(host)/api/v1/widget")!, statusCode: status, httpVersion: nil,
@@ -156,14 +156,15 @@ struct FaelligAPITests {
         let request = try #require(api.request(zugang))
         #expect(request.url?.absoluteString == "https://steuern.grekko.de/api/v1/widget")
         #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer t0ken")
-        #expect(request.value(forHTTPHeaderField: "CF-Access-Client-Id") == "id.access")
-        #expect(request.value(forHTTPHeaderField: "CF-Access-Client-Secret") == "s3cret")
+        // ADR 0002: the widget path bypasses Access, so no service token goes along.
+        #expect(request.value(forHTTPHeaderField: "CF-Access-Client-Id") == nil)
+        #expect(request.value(forHTTPHeaderField: "CF-Access-Client-Secret") == nil)
     }
 
     @Test func noRequestWithoutAZugang() {
         #expect(api.request(nil) == nil)
-        #expect(api.request(WidgetZugang(apiToken: "", clientID: "a", clientSecret: "b")) == nil)
-        #expect(api.request(WidgetZugang(apiToken: "t", clientID: nil, clientSecret: nil)) == nil)
+        #expect(api.request(WidgetZugang(apiToken: "")) == nil)
+        #expect(api.request(WidgetZugang(apiToken: nil)) == nil)
     }
 
     @Test func classifiesAnswers() throws {
@@ -180,20 +181,18 @@ struct FaelligAPITests {
     }
 }
 
-@Suite("Widget-Zugang: what a paste writes (FW-9 to FW-11)")
+@Suite("Widget-Zugang: what a paste writes (FW-9, FW-11)")
 struct WidgetZugangTests {
-    @Test func threeLinesWriteAll() {
-        #expect(WidgetZugang.paste(" tok \nid.access\r\n  sec  \n") == .all(apiToken: "tok", clientID: "id.access", clientSecret: "sec"))
-    }
-
     @Test func oneLineWritesTheToken() {
-        #expect(WidgetZugang.paste("tok\n") == .tokenOnly("tok"))
+        #expect(WidgetZugang.paste("tok\n") == .token("tok"))
+        #expect(WidgetZugang.paste("  tok \r\n") == .token("tok"))
     }
 
     @Test func anythingElseIsRefused() {
         #expect(WidgetZugang.paste("") == .invalid)
         #expect(WidgetZugang.paste(nil) == .invalid)
         #expect(WidgetZugang.paste("a\nb") == .invalid)
+        #expect(WidgetZugang.paste("tok\nid.access\nsec") == .invalid)  // the old three-line paste
         #expect(WidgetZugang.paste("a\nb\nc\nd") == .invalid)
         #expect(WidgetZugang.paste("a\n\nb\nc") == .invalid)
     }

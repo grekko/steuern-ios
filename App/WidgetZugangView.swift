@@ -3,8 +3,8 @@ import SwiftUI
 import UIKit
 import WidgetKit
 
-/// The Widget-Zugang sheet (spec FW-8 to FW-11): a paste of one or three lines from the Mac's clipboard goes into the
-/// shared Keychain. Shows whether a Zugang is stored, never a value.
+/// The Widget-Zugang sheet (spec FW-8, FW-9, FW-11): a one-line paste of the widget token from the Mac's clipboard
+/// goes into the shared Keychain. Shows whether a Zugang is stored, never a value.
 struct WidgetZugangView: View {
     let done: () -> Void
     @State private var stored = WidgetZugangStore.read().isComplete
@@ -15,7 +15,7 @@ struct WidgetZugangView: View {
             Form {
                 Section {
                     Text(String(localized: "widgetzugang.hint",
-                                defaultValue: "Kopiere auf dem Mac den Widget-Token, beim ersten Mal mit Client ID und Client Secret, und setze ihn hier ein."))
+                                defaultValue: "Kopiere auf dem Mac den Widget-Token und setze ihn hier ein."))
                     Label(stored
                           ? String(localized: "widgetzugang.stand.da", defaultValue: "Zugang ist gespeichert.")
                           : String(localized: "widgetzugang.stand.fehlt", defaultValue: "Noch kein Zugang gespeichert."),
@@ -41,12 +41,12 @@ struct WidgetZugangView: View {
         }
     }
 
-    /// FW-9, FW-10: write, empty the clipboard, reload the widget. FW-11: anything else writes nothing and keeps the
+    /// FW-9: write, empty the clipboard, reload the widget. FW-11: anything else writes nothing and keeps the
     /// clipboard.
     private func save(_ text: String?) {
         switch WidgetZugangStore.write(WidgetZugang.paste(text)) {
         case .invalid:
-            message = String(localized: "widgetzugang.ungueltig", defaultValue: "Erwartet: eine Zeile oder drei Zeilen. Nichts gespeichert.")
+            message = String(localized: "widgetzugang.ungueltig", defaultValue: "Erwartet: eine Zeile, der Widget-Token. Nichts gespeichert.")
             return
         case .keychainFailed:
             // The paste was right; the Keychain refused it. Keep the clipboard for another try.

@@ -9,49 +9,35 @@ enum WidgetZugangStore {
     /// `$(AppIdentifierPrefix)de.grekko.steuern-ios.shared`, as both targets' entitlements name it.
     static let group = "G42DG8HWAK.de.grekko.steuern-ios.shared"
     static let service = "de.grekko.steuern-ios.widget"
-
-    enum Account: String, CaseIterable {
-        case apiToken = "api-token"
-        case clientID = "cf-access-client-id"
-        case clientSecret = "cf-access-client-secret"
-    }
+    static let account = "api-token"
+    /// The Cloudflare Access service token the widget sent until ADR 0002; deleted at launch (`removeServiceToken`).
+    private static let formerAccounts = ["cf-access-client-id", "cf-access-client-secret"]
 
     static func read() -> WidgetZugang {
-        WidgetZugang(apiToken: value(.apiToken), clientID: value(.clientID), clientSecret: value(.clientSecret))
+        WidgetZugang(apiToken: value(account))
     }
 
     enum WriteResult { case saved, invalid, keychainFailed }
 
-    /// Writes what a paste holds (FW-9, FW-10), all of it or nothing: when the Keychain refuses one value, the values
-    /// written before it go back to what they were.
+    /// Writes the token a paste holds (FW-9); one Keychain item, so it is saved whole or not at all.
     static func write(_ paste: WidgetZugang.Paste) -> WriteResult {
-        let values: [(Account, String)]
-        switch paste {
-        case let .all(apiToken, clientID, clientSecret):
-            values = [(.apiToken, apiToken), (.clientID, clientID), (.clientSecret, clientSecret)]
-        case let .tokenOnly(apiToken):
-            values = [(.apiToken, apiToken)]
-        case .invalid:
-            return .invalid
-        }
-        let before = values.map { account, _ in (account, value(account)) }
-        for (account, new) in values where !set(account, new) {
-            for (account, old) in before {
-                if let old { _ = set(account, old) } else { SecItemDelete(query(account) as CFDictionary) }
-            }
-            return .keychainFailed
-        }
-        return .saved
+        guard case let .token(token) = paste else { return .invalid }
+        return set(account, token) ? .saved : .keychainFailed
     }
 
-    private static func query(_ account: Account) -> [String: Any] {
+    /// Since ADR 0002 the widget sends no service token: no copy of one stays on the iPhone. Safe to run every launch.
+    static func removeServiceToken() {
+        formerAccounts.forEach { SecItemDelete(query($0) as CFDictionary) }
+    }
+
+    private static func query(_ account: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
          kSecAttrService as String: service,
-         kSecAttrAccount as String: account.rawValue,
+         kSecAttrAccount as String: account,
          kSecAttrAccessGroup as String: group]
     }
 
-    private static func value(_ account: Account) -> String? {
+    private static func value(_ account: String) -> String? {
         var query = query(account)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -61,7 +47,7 @@ enum WidgetZugangStore {
     }
 
     /// Update, else add; readable after the first unlock (the widget refreshes while locked), never backed up or synced.
-    private static func set(_ account: Account, _ value: String) -> Bool {
+    private static func set(_ account: String, _ value: String) -> Bool {
         let attributes: [String: Any] = [kSecValueData as String: Data(value.utf8),
                                          kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
         let status = SecItemUpdate(query(account) as CFDictionary, attributes as CFDictionary)

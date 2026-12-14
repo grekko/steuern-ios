@@ -1,12 +1,12 @@
 import Foundation
 
 /// The Fällig-Widget's request to `GET /api/v1/widget` and how it reads the answer (spec FW-7, FW-12; contract
-/// section 4). The path sits behind a Cloudflare Access Service Auth policy: the widget sends this iPhone's service
-/// token next to Steuern's widget token.
+/// section 4). Cloudflare Access bypasses this one path (ADR 0002): the widget sends only Steuern's widget token.
 public struct FaelligAPI: Sendable {
     public enum Outcome: Equatable, Sendable {
         case faellig(Faellig)
-        /// 401 (the widget token) or 403 (Access refused the service token), or no Zugang: „Widget-Zugang fehlt".
+        /// 401 (the widget token), or 403 (Access answering because its bypass is missing), or no Zugang:
+        /// „Widget-Zugang fehlt".
         case needsZugang
         /// 429, 5xx, offline, or something other than Steuern's JSON: keep showing the last good entry.
         case keepLast
@@ -16,14 +16,11 @@ public struct FaelligAPI: Sendable {
 
     public init(base: URL) { self.base = base }
 
-    /// Nil without a complete Zugang: nothing to send.
+    /// Nil without a token: nothing to send.
     public func request(_ zugang: WidgetZugang?) -> URLRequest? {
-        guard let zugang, zugang.isComplete, let token = zugang.apiToken,
-              let id = zugang.clientID, let secret = zugang.clientSecret else { return nil }
+        guard let zugang, zugang.isComplete, let token = zugang.apiToken else { return nil }
         var request = URLRequest(url: URL(string: "/api/v1/widget", relativeTo: base)!.absoluteURL, timeoutInterval: 15)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue(id, forHTTPHeaderField: "CF-Access-Client-Id")
-        request.setValue(secret, forHTTPHeaderField: "CF-Access-Client-Secret")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         return request
     }

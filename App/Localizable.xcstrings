@@ -106,7 +106,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Kopiere auf dem Mac den Widget-Token, beim ersten Mal mit Client ID und Client Secret, und setze ihn hier ein."
+            "value" : "Kopiere auf dem Mac den Widget-Token und setze ihn hier ein."
           }
         }
       }
@@ -161,7 +161,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Erwartet: eine Zeile oder drei Zeilen. Nichts gespeichert."
+            "value" : "Erwartet: eine Zeile, der Widget-Token. Nichts gespeichert."
           }
         }
       }

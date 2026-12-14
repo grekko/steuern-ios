@@ -21,8 +21,8 @@ Every figure is made up (AGENTS.md, Privacy).
   its form (any PIN) sends you back through /cdn-cgi/access/authorized, which sets CF_Authorization as a session cookie
   (no Expires) holding a JWT-shaped token with an `exp`.
 - GET /native/path_configuration/ios_v1.json serves App/path-configuration.json, behind Access, without Steuern's login.
-- GET /api/v1/widget plays the widget endpoint behind Service Auth: `CF-Access-Client-Id: stub-id` and
-  `CF-Access-Client-Secret: stub-secret` (else 403, as Access), then `Authorization: Bearer stub` (else a bare 401).
+- GET /api/v1/widget plays the widget endpoint, which Access bypasses (ADR 0002): `Authorization: Bearer stub`, else a
+  bare 401. No CF-Access headers.
   It serves STUB_WIDGET_PAYLOAD (default docs/spec/payloads/widget.json) with its dates moved so that the fixture's
   2030-01-15 is today and `generated_at` is now: the first Buchung is overdue, the others due in the coming weeks.
   STUB_WIDGET=down answers 503, to see the widget's „nicht aktualisiert".
@@ -167,8 +167,6 @@ class Handler(BaseHTTPRequestHandler):
             tokens.clear(), sessions.clear()
             return self.send(204)
         if url.path == "/api/v1/widget":
-            if (self.headers.get("CF-Access-Client-Id"), self.headers.get("CF-Access-Client-Secret")) != ("stub-id", "stub-secret"):
-                return self.send(403, b"Forbidden", "text/plain")
             if self.headers.get("Authorization") != "Bearer stub":
                 return self.send(401)
             if os.environ.get("STUB_WIDGET") == "down":
@@ -313,10 +311,9 @@ if SELF_TEST:
         check(status == 303 and headers["Location"] == "/finanzamt", "form saves (browser)")
         status, _, body = call("/native/path_configuration/ios_v1.json", headers={"Cookie": f"CF_Authorization={token}"})
         check(status == 200 and b"modal" in body, "path configuration")
-        check(call("/api/v1/widget")[0] == 403, "widget without service token")
-        service = {"CF-Access-Client-Id": "stub-id", "CF-Access-Client-Secret": "stub-secret"}
-        check(call("/api/v1/widget", headers=service)[0] == 401, "widget without bearer")
-        status, _, body = call("/api/v1/widget", headers={**service, "Authorization": "Bearer stub"})
+        check(call("/api/v1/widget")[0] == 401, "widget without bearer, and no Access in front")
+        check(call("/api/v1/widget", headers={"Authorization": "Bearer nope"})[0] == 401, "widget with a wrong bearer")
+        status, _, body = call("/api/v1/widget", headers={"Authorization": "Bearer stub"})
         data = json.loads(body)
         check(status == 200 and data["naechste"][0]["faelligkeit"] < datetime.date.today().isoformat(), "widget payload moved")
     print("ok  bin/stub-server self-test")

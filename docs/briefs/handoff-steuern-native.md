@@ -12,6 +12,7 @@ The app shows Steuern's web UI through Hotwire Native and adds the Fällig-Widge
 - **No push, no `/native/devices`, no APNs** in v1. Steuern keeps "No reminders or e-mails".
 - **`/api/v1/widget` uses the same `Uebersicht` model** as the home page, including its USt-VA planning (the Specification's open question 1, defaulted to yes). If Steuern sees a reason against it, say so in the Handback; don't change it silently.
 - **Builds on the NAS alignment**: Steuern ADR 0004, `internal_api.token` and `Api::BaseController#expected_token`. Land this after or with that branch.
+- **The widget path bypasses Access** (the Main Operator's decision of 2026-12-14): a Bypass policy for exactly `steuern.grekko.de/api/v1/widget`, the bearer token as its only guard, and Service Auth unchanged on every other `/api` path. The trade-off is in the Steuern-App's ADR 0002.
 
 The contract below is copied whole from the Steuern-App's `docs/spec/README.md`, "Contract with Steuern". The app is built and checked against it, with a stub server.
 
@@ -49,7 +50,7 @@ The server side belongs to Project "Steuern". It goes there as one Handoff (Blue
     { "patterns": ["^/session"], "properties": { "context": "default", "pull_to_refresh_enabled": false } } ] }
 ```
 
-Later rules win. The last rule keeps Steuern's login (`/session/new`) in its tab, so `/new$` doesn't open it as a sheet .
+Later rules win. The last rule keeps Steuern's login (`/session/new`) in its tab, so `/new$` doesn't open it as a sheet (`decisions.md`, correction 1).
 
 The modal rule covers every form: Neues Jahr, Jahr bearbeiten, Neue Buchung, Buchung bearbeiten, Vorauszahlungsbescheid and Tabellen-Import.
 
@@ -76,7 +77,14 @@ The modal rule covers every form: Neues Jahr, Jahr bearbeiten, Neue Buchung, Buc
   - `internal_api.token` gets 401 here.
   - `widget_api.token` gets 401 on every other API endpoint.
   - 128 hex characters.
-- **Access:** behind the existing Service Auth application on `steuern.grekko.de/api` (Steuern ADR 0003). The Main Operator adds the iPhone's own service token, `steuern iphone-widget`, to its policy. The Mac's service token stays the Mac's.
+- **Access:** a Cloudflare Access Bypass policy for exactly `steuern.grekko.de/api/v1/widget`. Every other `/api` path stays behind the existing Service Auth application (Steuern ADR 0003). The widget sends no service token, and the bearer token below is the only guard. This is the Main Operator's decision of 2026-12-14 (the Steuern-App's ADR 0002, `grekko/steuern-ios`), and Steuern's ADR 0003 notes it as an exception.
+- **Guards in the controller:** they stay as for every Steuern API endpoint:
+  - the token check, in constant time;
+  - the 429 rate limit;
+  - 401 without a body;
+  - `GET` only;
+  - no parameters;
+  - no logging of the answer.
 - **Data:** the same `Uebersicht` model as the home page and `/api/v1/uebersicht`, so the widget never shows different figures from the Übersicht. That includes its planning of the coming USt-VA Buchungen (the Specification's open question 1, defaulted to yes).
 - **Logging:** the answer is never logged and Sentry gets no body (ADR 0003, decision 1). The endpoint takes no parameters.
 
@@ -100,17 +108,19 @@ The modal rule covers every form: Neues Jahr, Jahr bearbeiten, Neue Buchung, Buc
 
 - Tests:
   - the widget endpoint's 401 for no token, the internal token and a wrong one, and the 200 shape;
+  - after the deploy, `curl` without CF headers: `/api/v1/widget` answers 401, not a Cloudflare login page, and Access still refuses `/api/v1/uebersicht`;
   - the widget token's 401 on another endpoint;
   - the path configuration's JSON;
   - every page answers 200 with the Hotwire Native user agent (`native_test.rb`).
-- `docs/api.md` names the Mac's Keychain item `steuern-widget-api-token` and the dashboard name of the iPhone's service token (`steuern iphone-widget`), never a value (`rails-nas-app/reference/api.md`, Setup).
+- `docs/api.md` names the Mac's Keychain item `steuern-widget-api-token`, never a value (`rails-nas-app/reference/api.md`, Setup). It says that Access bypasses `/api/v1/widget`, which the bearer token alone guards.
 - Steuern's `CLAUDE.md` and `docs/spec.md` both say "No Hotwire Native app is planned". Both change to name the Steuern-App and this repo. Changing that `CLAUDE.md` line is the Main Operator's to approve: it comes with this Specification's approval.
 - An ADR for Turbo and the native app, and the glossary term Steuern-App, pointing here.
 
 #### What the app sends and expects
 
 - **The web view:** the app's user agent and Steuern's own session cookie, kept for good (`cookies.signed.permanent`), plus Access's `CF_Authorization`. No `/native/*` writes, no device registration, no push payloads.
-- **The widget:** only `GET /api/v1/widget` with `Authorization: Bearer <widget_api.token>`, `CF-Access-Client-Id` and `CF-Access-Client-Secret`.
+- **The widget:** only `GET /api/v1/widget` with `Authorization: Bearer <widget_api.token>`. No CF-Access headers.
+  - 401 and 403 show „Widget-Zugang fehlt". A 403 comes from Access when the bypass is missing.
 
 ## Work
 
@@ -125,7 +135,11 @@ The modal rule covers every form: Neues Jahr, Jahr bearbeiten, Neue Buchung, Buc
 3. **Docs:**
    - an ADR for Turbo and the native app;
    - the glossary term Steuern-App;
-   - `docs/api.md` names the widget endpoint, the Mac's Keychain item `steuern-widget-api-token`, and the iPhone's service token by its dashboard name, `steuern iphone-widget`, never a value.
+   - `docs/api.md` names the widget endpoint and the Mac's Keychain item `steuern-widget-api-token`, never a value, and says that Access bypasses `/api/v1/widget`;
+   - amend ADR 0003 to note this exception, with the Main Operator's decision of 2026-12-14.
+4. **The Cloudflare Access Bypass** for the path `steuern.grekko.de/api/v1/widget`, as its own Access application or policy, so that Service Auth stays on the rest of `/api`.
+   - Use the Cloudflare API if the `access` skill's Cloudflare credentials allow it.
+   - Otherwise, write it as a step for the Main Operator in the dashboard: Zero Trust › Access › Applications › Add a self-hosted application for `steuern.grekko.de/api/v1/widget` with one Bypass policy, Include Everyone.
 
 ## Setup (Main Operator; the values never pass through a chat)
 
@@ -137,12 +151,15 @@ The modal rule covers every form: Neues Jahr, Jahr bearbeiten, Neue Buchung, Buc
    ```
 
    Paste the value at the prompt.
-2. A Session writes it into Steuern's credentials as `widget_api: token:`, read from that Keychain item without printing it (`rails-nas-app/reference/api.md`, Setup). It runs in Steuern's Home, which has `config/master.key`, through a Command Approval Request. Then deploy.
-3. The service token `steuern iphone-widget` and putting the values on the iPhone are steps of Project "Steuern iOS" (its `docs/spec/widget.md`, "Setting the Widget-Zugang"). Not this Handoff.
+2. An agent writes it into Steuern's credentials as `widget_api: token:`, read from that Keychain item without printing it (`rails-nas-app/reference/api.md`, Setup). It runs in Steuern's checkout, which has `config/master.key`, with the Main Operator's approval. Then deploy.
+3. Putting the token on the iPhone is a step of the Steuern-App (its `docs/spec/widget.md`, "Setting the Widget-Zugang"). Not this Handoff.
 
 ## Done when
 
 - Merged and deployed to the NAS with `bin/deploy`.
 - `widget_api.token` is in the production credentials.
 - `curl -s -o /dev/null -w '%{http_code}' -K <(steuern_headers) https://steuern.grekko.de/api/v1/widget` answers 401: the internal token is refused there, which proves the route exists without printing figures.
+- `curl -s -o /dev/null -w '%{http_code}' https://steuern.grekko.de/api/v1/widget`, without any CF headers, answers 401 and not a Cloudflare login page: the bypass works.
+- `curl -s -o /dev/null -w '%{http_code}' https://steuern.grekko.de/api/v1/uebersicht`, without CF headers, is still refused by Access: a 302 to the login page or a 403, never a 401 or a 200 from Steuern.
+- Steuern's ADR 0003 notes the exception.
 - The Handback names anything that changed in this contract.
