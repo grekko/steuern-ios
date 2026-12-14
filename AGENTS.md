@@ -29,6 +29,16 @@ The App follows the `ios-app-pipeline` skill with only these Stages: Specificati
 
 `bin/deploy` (the Project's deploy command) uploads a build when app code changed and waits until it is in the internal group. By hand: `bin/testflight` from a clean checkout; it runs `bin/release-gate` on the archive and stops before the upload if a check fails. After an upload, write the build's notes to a file (a bullet list, one line per user-visible change since the previous build, in plain words) and run `bin/testflight-wait --build <number> --notes <file>` in the background; omit `--attach` for this TestFlight-only app.
 
+### Signing the widget's data-protection entitlement
+
+The widget extension carries `com.apple.developer.default-data-protection` = `NSFileProtectionComplete` (`docs/spec/widget.md`, decision 5). A build signed without the matching App ID capability and profile fails at signing. Before the first build with it:
+
+1. Turn on Data Protection, level Complete, for the App ID `de.grekko.steuern-ios.FaelligWidget`: in the developer portal, or through the App Store Connect API (`bin/asc`, capability type `DATA_PROTECTION`; unverified whether the API can set the level).
+2. Delete the profile "Steuern iOS FaelligWidget App Store" (an older profile lacks the capability) and run `bin/make-profiles`.
+3. Before the upload, check the archive's extension: `codesign -d --entitlements :- <the archive>/Products/Applications/Steuern.app/PlugIns/FaelligWidget.appex` lists the entitlement. The Simulator build drops entitlements, so only a signed build shows it.
+
+Steps 1 and 2 are App Store Connect writes: ask the Main Operator before each run.
+
 ## Ground rules
 
 Coding agents write all code here. The glossary and the ADRs are how a human steers.

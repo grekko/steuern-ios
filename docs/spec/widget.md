@@ -104,7 +104,7 @@ Rotating the token is the same three steps.
 
 ## Device test (the Main Operator, once)
 
-The simulator has no real passcode lock, so FW-13 is checked on the iPhone. Start from an installed TestFlight build that carries the entitlement, with a Widget-Zugang pasted (above) and a small Fällig-Widget on the Home Screen. A device build needs the Data Protection capability on the widget's App ID and a fresh App Store profile first (the Handback names it). Run the rows once with Settings › Face ID & Passcode › Allow Access When Locked › Lock Screen Widgets on, and once off.
+The simulator has no real passcode lock, so FW-13 is checked on the iPhone. Start from an installed TestFlight build that carries the entitlement, with a Widget-Zugang pasted (above) and a small Fällig-Widget on the Home Screen. A device build needs the Data Protection capability on the widget's App ID and a fresh App Store profile first (`AGENTS.md`, "Signing the widget's data-protection entitlement"). Run the rows once with Settings › Face ID & Passcode › Allow Access When Locked › Lock Screen Widgets on, and once off.
 
 | State | Expect | Where |
 |---|---|---|
@@ -112,6 +112,7 @@ The simulator has no real passcode lock, so FW-13 is checked on the iPhone. Star
 | StandBy, locked | placeholder | the small widget, iPhone on its side, charging |
 | After unlock | the real figures, within seconds, never „Steuern nicht erreichbar" | Home Screen |
 | After a long locked period (an hour or more, e.g. overnight), first unlock | the last answer or a fresh one within seconds, not „Steuern nicht erreichbar" | Home Screen |
+| Locked, a reload whose fetch fails | the cached answer comes back, or „Steuern nicht erreichbar" because the `UserDefaults` cache was unreadable while locked (record which) | Home Screen, after unlock. Lock the iPhone, turn on Airplane Mode, wait past the 30-minute refresh, unlock |
 | Mac: iPhone widgets | the widget is not offered | the Mac's widget gallery, with the iPhone nearby |
 
 Record what shows, in particular: whether the placeholder replaces the widget on the locked Lock Screen and in StandBy, whether it is empty after the first unlock, and whether the Mac offers it. Report it back as one table; it goes into the Blueprint's device test.

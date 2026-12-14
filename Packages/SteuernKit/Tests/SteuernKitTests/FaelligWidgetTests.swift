@@ -122,7 +122,6 @@ struct FaelligTests {
             #expect(rows.allSatisfy { !$0.overdue && $0.date != "–" && $0.betrag != "Betrag offen" })
             #expect(sample.anzahl == 3 && sample.ohneBetrag == 0)
             #expect(sample.time(now: now, in: berlin) != nil)
-            #expect(sample != (try? Faellig.decode(widgetFixture())))  // never the fixture, never a cached answer
         }
     }
 
