@@ -78,6 +78,7 @@ The modal rule covers every form: Neues Jahr, Jahr bearbeiten, Neue Buchung, Buc
   - `widget_api.token` gets 401 on every other API endpoint.
   - 128 hex characters.
 - **Access:** a Cloudflare Access Bypass policy for exactly `steuern.grekko.de/api/v1/widget`. Every other `/api` path stays behind the existing Service Auth application (Steuern ADR 0003). The widget sends no service token, and the bearer token below is the only guard. This is the Main Operator's decision of 2026-12-14 (the Steuern-App's ADR 0002, `grekko/steuern-ios`), and Steuern's ADR 0003 notes it as an exception.
+- **Answer on this path:** 200 with `Content-Type: application/json` (Rails adds the charset), and never a redirect (no `force_ssl` redirect, no trailing-slash redirect). The widget follows no redirect and treats any 3xx as the lost Bypass (ADR 0002).
 - **Guards in the controller:** they stay as for every Steuern API endpoint:
   - the token check, in constant time;
   - the 429 rate limit, keyed on `request.remote_ip` (`Api::BaseController`, 60 per minute). Behind the Cloudflare tunnel, check that `remote_ip` is the real client IP; if not, key the widget's limit on `CF-Connecting-IP`, so one caller can't hold the widget at 429;
@@ -120,8 +121,8 @@ The modal rule covers every form: Neues Jahr, Jahr bearbeiten, Neue Buchung, Buc
 
 - **The web view:** the app's user agent and Steuern's own session cookie, kept for good (`cookies.signed.permanent`), plus Access's `CF_Authorization`. No `/native/*` writes, no device registration, no push payloads.
 - **The widget:** only `GET /api/v1/widget` with `Authorization: Bearer <widget_api.token>`. No CF-Access headers.
-  - 401 and 403 show „Widget-Zugang fehlt".
-  - A missing bypass shows „nicht aktualisiert" instead: Access may answer with a 302 to its login host, `URLSession` follows it, and `FaelligAPI.outcome` returns `.keepLast` because the host differs. The `curl` check in Done when catches a missing bypass.
+  - 401, 403 and any 3xx show „Widget-Zugang fehlt". The widget follows no redirect: a missing bypass makes Access answer with a 302 to its login host, which counts as 403 does.
+  - Only `application/json` counts as Steuern's answer.
 
 ## Work
 

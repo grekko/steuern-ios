@@ -46,6 +46,8 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
+        # The shared Keychain group, as the entitlement names it (Shared/WidgetZugangStore.swift).
+        KeychainAccessGroup: $(AppIdentifierPrefix)de.grekko.steuern-ios.shared
         # The widget's taps (spec widget.md, decision 8).
         CFBundleURLTypes:
           - CFBundleURLName: de.grekko.steuern-ios
@@ -92,6 +94,8 @@ targets:
       properties:
         keychain-access-groups:
           - $(AppIdentifierPrefix)de.grekko.steuern-ios.shared
+        # A locked iPhone shows the placeholder instead of the figures (spec widget.md, FW-13).
+        com.apple.developer.default-data-protection: NSFileProtectionComplete
     info:
       path: FaelligWidget/Info.plist
       properties:
@@ -101,6 +105,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         # Read by Debug builds only (FaelligProvider); Release always asks steuern.grekko.de.
         SteuernBaseURL: $(STEUERN_BASE_URL)
+        KeychainAccessGroup: $(AppIdentifierPrefix)de.grekko.steuern-ios.shared
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         NSExtension:
