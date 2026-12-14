@@ -1,0 +1,323 @@
+#!/usr/bin/env python3
+"""A local stand-in for steuern.grekko.de, its Cloudflare Access login and its own login, for Debug builds.
+Every figure is made up (AGENTS.md, Privacy).
+
+    bin/stub-server [port]          # no port (or 0): a free one, printed on the first line
+    bin/stub-server --self-test     # starts one on a free port, checks the logins, pages and the widget, prints ok
+    xcrun simctl spawn <udid> defaults write de.grekko.steuern-ios baseURL http://localhost:<port>
+
+- http://localhost:<port> plays Steuern with Turbo Drive, as the Handoff contract has it (docs/spec/README.md,
+  "Contract with Steuern"): Übersicht `/` („Zum Finanzamt"), Jahre `/jahre` (each Jahr links its form, „Neues Jahr",
+  „Tabellen-Import"), Finanzamt `/finanzamt` („Gebucht" on an offene Buchung, „Bearbeiten", „Neue Buchung",
+  „Vorauszahlungsbescheid"). Every form (`…/new`, `…/edit`) saves with a flash notice and a 303 back to its list, or,
+  for the app's user agent, to `/refresh_historical_location` (turbo-rails' `refresh_or_redirect_to`); a
+  field „fehler" filled in answers 422 with the form and an error. „Löschen" carries `data-turbo-confirm`. The import
+  (`/import/new`, two file fields) redirects to `/import`, which links „Jahre" and „Finanzamt". `/kaputt` answers 500
+  on every other request, to fail a visit and heal it with „Erneut versuchen".
+- The native variant: a user agent with `Steuern-App;` hides the three nav links; „Abmelden" stays.
+- Steuern's own login: without the `session_id` cookie every page redirects to `/session/new`; any password but
+  „falsch" signs in (a permanent cookie) and redirects to the page asked for. „Abmelden" signs out.
+- http://127.0.0.1:<port> plays Cloudflare Access: without a valid CF_Authorization cookie Steuern redirects there;
+  its form (any PIN) sends you back through /cdn-cgi/access/authorized, which sets CF_Authorization as a session cookie
+  (no Expires) holding a JWT-shaped token with an `exp`.
+- GET /native/path_configuration/ios_v1.json serves App/path-configuration.json, behind Access, without Steuern's login.
+- GET /api/v1/widget plays the widget endpoint, which Access bypasses (ADR 0002): `Authorization: Bearer stub`, else a
+  bare 401. No CF-Access headers.
+  It serves STUB_WIDGET_PAYLOAD (default docs/spec/payloads/widget.json) with its dates moved so that the fixture's
+  2030-01-15 is today and `generated_at` is now: the first Buchung is overdue, the others due in the coming weeks.
+  STUB_WIDGET=down answers 503, to see the widget's „nicht aktualisiert".
+- GET /__logout drops every Access token and session.
+
+Every request is logged. Turbo comes from the turbo-rails gem on this Mac (TURBO_JS overrides). Standard library only.
+"""
+import base64, datetime, glob, html, json, os, secrets, sys, threading, time, urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, quote, urlparse
+
+SELF_TEST = sys.argv[1:] == ["--self-test"]
+PORT = 0 if SELF_TEST or len(sys.argv) < 2 else int(sys.argv[1])
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+WIDGET_PAYLOAD = os.environ.get("STUB_WIDGET_PAYLOAD", os.path.join(ROOT, "docs/spec/payloads/widget.json"))
+TURBO = os.environ.get("TURBO_JS") or next(iter(
+    sorted(glob.glob("/opt/homebrew/lib/ruby/gems/*/gems/turbo-rails-*/app/assets/javascripts/turbo.min.js"), reverse=True)
+    + sorted(glob.glob(os.path.expanduser(
+        "~/.local/share/mise/installs/ruby/*/lib/ruby/gems/*/gems/turbo-rails-*/app/assets/javascripts/turbo.min.js")), reverse=True)), None)
+tokens, sessions, flash, kaputt = set(), set(), [], [0]
+buchungen = [  # made up
+    {"id": 7, "label": "USt-VA 2026/10", "faellig": "10.12.2026", "betrag": "410,00 €", "offen": True},
+    {"id": 8, "label": "USt-VA 2026/11", "faellig": "10.01.2027", "betrag": "Betrag offen", "offen": True},
+    {"id": 12, "label": "ESt-Vorauszahlung 2027/Q1", "faellig": "10.03.2027", "betrag": "1.990,50 €", "offen": True},
+    {"id": 3, "label": "USt-VA 2026/09", "faellig": "10.11.2026", "betrag": "385,20 €", "offen": False},
+]
+SHIFT_FROM = datetime.date(2030, 1, 15)
+
+
+def jwt():
+    part = lambda d: base64.urlsafe_b64encode(json.dumps(d).encode()).rstrip(b"=").decode()
+    return f"{part({'alg': 'none'})}.{part({'exp': int(time.time()) + 730 * 3600, 'n': secrets.token_hex(4)})}.sig"
+
+
+def widget_payload():
+    """The fixture with its dates moved so that 2030-01-15 is today."""
+    data = json.load(open(WIDGET_PAYLOAD))
+    shift = datetime.date.today() - SHIFT_FROM
+    move = lambda d: (datetime.date.fromisoformat(d) + shift).isoformat() if d else d
+    data["generated_at"] = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
+    data["bis"] = move(data["bis"])
+    for b in data["naechste"]:
+        b["faelligkeit"] = move(b["faelligkeit"])
+    return json.dumps(data).encode()
+
+
+def page(title, body, native, notice=None, errors=None):
+    links = "" if native else (
+        '<nav><a href="/">Übersicht</a> <a href="/jahre">Jahre</a> <a href="/finanzamt">Finanzamt</a></nav>')
+    abmelden = ('<form method="post" action="/session"><input type="hidden" name="_method" value="delete">'
+                '<button>Abmelden</button></form>')
+    top = "" if native else f'<header class="topbar">{links}{abmelden}</header>'
+    bottom = abmelden if native else ""
+    flash_html = f'<p class="flash" role="status">{html.escape(notice)}</p>' if notice else ""
+    error_html = f'<p class="flash flash-alert" role="alert">{html.escape(errors)}</p>' if errors else ""
+    full_title = title if native else f"{title} · Steuern"
+    return (f'<!DOCTYPE html><html lang="de"><head><title>{full_title}</title>'
+            '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark">'
+            '<script type="module" src="/turbo.min.js"></script>'
+            '<style>body{font:17px -apple-system,sans-serif;margin:0 16px}li{margin:8px 0}'
+            '.flash{background:#2a78d6;color:#fff;padding:8px}</style></head>'
+            f'<body>{top}<main>{flash_html}{error_html}<h1>{title}</h1>{body}{bottom}</main></body></html>').encode()
+
+
+def form(action, fields, delete_path=None, back="/"):
+    inputs = "".join(f'<p><label>{f}<br><input name="{f}" style="font-size:17px"></label></p>' for f in fields)
+    delete = (f'<form method="post" action="{delete_path}" data-turbo-confirm="Wirklich löschen?">'
+              '<input type="hidden" name="_method" value="delete"><button>Löschen</button></form>') if delete_path else ""
+    return (f'<form method="post" action="{action}">{inputs}<p><label>fehler (füllen für 422)<br><input name="fehler"></label></p>'
+            f'<button>Speichern</button></form>{delete}<p><a href="{back}">Zurück</a></p>')
+
+
+FORMS = {  # path: (title, action, fields, delete path, back)
+    "/jahre/new": ("Neues Jahr", "/jahre", ["year"], None, "/jahre"),
+    "/jahre/2026/edit": ("Jahr 2026", "/jahre/2026", ["zve", "est"], "/jahre/2026", "/jahre"),
+    "/jahre/2025/edit": ("Jahr 2025", "/jahre/2025", ["zve", "est"], "/jahre/2025", "/jahre"),
+    "/finanzamt/new": ("Neue Buchung", "/finanzamt", ["zeitraum", "betrag"], None, "/finanzamt"),
+    "/finanzamt/vorauszahlungsbescheid/new": ("Vorauszahlungsbescheid", "/finanzamt/vorauszahlungsbescheid",
+                                              ["year", "q1"], None, "/finanzamt"),
+    **{f"/finanzamt/{b['id']}/edit": (f"{b['label']}", f"/finanzamt/{b['id']}", ["betrag"], f"/finanzamt/{b['id']}",
+                                      "/finanzamt") for b in buchungen},
+}
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, fmt, *args):
+        print(f"{self.headers.get('Host', '')} {fmt % args}", flush=True)
+
+    def send(self, status, body=b"", kind="text/html; charset=utf-8", headers=()):
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        for k, v in headers:
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def redirect(self, location, status=303, headers=()):
+        self.send(status, headers=[("Location", location), *headers])
+
+    @property
+    def cookies(self):
+        return dict(c.strip().split("=", 1) for c in self.headers.get("Cookie", "").split(";") if "=" in c)
+
+    @property
+    def native(self):
+        return "Steuern-App;" in self.headers.get("User-Agent", "")
+
+    def access(self):
+        """False when Access sent its login redirect."""
+        if self.cookies.get("CF_Authorization") in tokens:
+            return True
+        self.redirect(f"http://127.0.0.1:{PORT}/cdn-cgi/access/login/localhost?redirect_url={quote(self.path)}", 302)
+        return False
+
+    def signed_in(self):
+        if self.cookies.get("session_id") in sessions:
+            return True
+        self.redirect(f"/session/new?return_to={quote(self.path)}", 302)
+        return False
+
+    def html(self, title, body, status=200, errors=None):
+        notice = flash.pop() if flash else None
+        self.send(status, page(title, body, self.native, notice, errors))
+
+    def do_GET(self):
+        url = urlparse(self.path)
+        query = parse_qs(url.query)
+        if self.headers.get("Host", "").startswith("127.0.0.1"):  # Cloudflare Access
+            back = query.get("redirect_url", ["/"])[0]
+            return self.send(200, (f'<!DOCTYPE html><meta name="viewport" content="width=device-width"><form method="post" '
+                                   f'action="/cdn-cgi/access/pin?redirect_url={quote(back)}"><p>Fake Access login: any PIN.</p>'
+                                   '<input name="pin" style="font-size:17px"><button style="font-size:17px">Sign in</button></form>').encode())
+        if url.path == "/turbo.min.js" and TURBO:
+            return self.send(200, open(TURBO, "rb").read(), "text/javascript")
+        if url.path == "/cdn-cgi/access/authorized":
+            return self.redirect(query.get("redirect_url", ["/"])[0], 302,
+                                 [("Set-Cookie", f"CF_Authorization={query['token'][0]}; Path=/; HttpOnly")])
+        if url.path == "/__logout":
+            tokens.clear(), sessions.clear()
+            return self.send(204)
+        if url.path == "/api/v1/widget":
+            if self.headers.get("Authorization") != "Bearer stub":
+                return self.send(401)
+            if os.environ.get("STUB_WIDGET") == "down":
+                return self.send(503, b"down", "text/plain")
+            return self.send(200, widget_payload(), "application/json")
+        if not self.access():
+            return
+        if url.path == "/native/path_configuration/ios_v1.json":
+            return self.send(200, open(os.path.join(ROOT, "App/path-configuration.json"), "rb").read(), "application/json")
+        if url.path == "/session/new":
+            back = query.get("return_to", ["/"])[0]
+            return self.html("Anmelden", f'<form method="post" action="/session?return_to={quote(back)}">'
+                                         '<p><input name="email" value="main@example.com"></p>'
+                                         '<p><input name="password" type="password" placeholder="Passwort"></p>'
+                                         '<button>Anmelden</button></form>')
+        if not self.signed_in():
+            return
+        if url.path == "/":
+            return self.html("Übersicht", '<section><h2>Fällig bis 15.03.2027</h2><p>2.400,50 €</p>'
+                                          '<p>dazu 1 Buchung ohne Betrag</p></section><ul>'
+                             + "".join(f"<li>{b['label']} · fällig {b['faellig']} · {b['betrag']}</li>"
+                                       for b in buchungen if b["offen"])
+                             + '</ul><p><a href="/finanzamt">Zum Finanzamt</a></p>')
+        if url.path == "/jahre":
+            return self.html("Jahre", '<p><a href="/jahre/new">Neues Jahr</a></p><table><tr>'
+                                      '<th><a href="/jahre/2026/edit">2026</a></th><th><a href="/jahre/2025/edit">2025</a></th></tr>'
+                                      '<tr><td>48.000,00 €</td><td>51.200,00 €</td></tr></table>'
+                                      '<p><a href="/import/new">Tabellen-Import</a></p>')
+        if url.path == "/finanzamt":
+            rows = "".join(
+                f"<li>{b['label']} · {b['betrag']} · {'offen, fällig ' if b['offen'] else 'gebucht, fällig '}{b['faellig']}"
+                + (f' <form method="post" action="/finanzamt/{b["id"]}/gebucht" style="display:inline">'
+                   '<input type="hidden" name="_method" value="patch"><button>Gebucht</button></form>' if b["offen"] else "")
+                + f' <a href="/finanzamt/{b["id"]}/edit">Bearbeiten</a></li>' for b in buchungen)
+            return self.html("Finanzamt", '<p><a href="/finanzamt/new">Neue Buchung</a> '
+                                          '<a href="/finanzamt/vorauszahlungsbescheid/new">Vorauszahlungsbescheid</a></p>'
+                                          f"<ul>{rows}</ul>")
+        if url.path in FORMS:
+            title, action, fields, delete, back = FORMS[url.path]
+            return self.html(title, form(action, fields, delete, back))
+        if url.path == "/import/new":
+            return self.html("Tabellen-Import", '<form method="post" action="/import" enctype="multipart/form-data">'
+                                                '<p><input type="file" name="einkommensteuer"></p>'
+                                                '<p><input type="file" name="buchungen"></p>'
+                                                '<p><label><input type="checkbox" name="probelauf" checked> Probelauf</label></p>'
+                                                '<button>Hochladen</button></form>')
+        if url.path == "/import":
+            return self.html("Import-Ergebnis", '<p>Probelauf: 2 Jahre, 12 Buchungen würden angelegt.</p>'
+                                                '<p><a href="/import/new">Noch einmal</a> <a href="/jahre">Jahre</a> '
+                                                '<a href="/finanzamt">Finanzamt</a></p>')
+        if url.path == "/refresh_historical_location":  # turbo-rails' Turbo::Native::NavigationController: no flash read
+            return self.send(200, b"Refreshing\xe2\x80\xa6")
+        if url.path == "/kaputt":
+            kaputt[0] += 1
+            if kaputt[0] % 2:
+                return self.send(500, b"<h1>500</h1>")
+            return self.html("Kaputt geheilt", "<p>Diesmal ging es.</p>")
+        self.send(404, b"<h1>404</h1>")
+
+    def do_POST(self):
+        url = urlparse(self.path)
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        if self.headers.get("Host", "").startswith("127.0.0.1") and url.path == "/cdn-cgi/access/pin":
+            token = jwt()
+            tokens.add(token)
+            back = parse_qs(url.query).get("redirect_url", ["/"])[0]
+            return self.redirect(f"http://localhost:{PORT}/cdn-cgi/access/authorized?token={token}&redirect_url={quote(back)}", 302)
+        if not self.access():
+            return
+        fields = {k: v[0] for k, v in parse_qs(body.decode(errors="replace")).items()}
+        if url.path == "/session":
+            if fields.get("_method") == "delete":
+                sessions.discard(self.cookies.get("session_id"))
+                return self.redirect("/session/new", headers=[("Set-Cookie", "session_id=; Path=/; Max-Age=0")])
+            if fields.get("password") == "falsch":
+                return self.html("Anmelden", '<p><a href="/session/new">Noch einmal</a></p>', 422, "Falsches Passwort.")
+            value = secrets.token_hex(8)
+            sessions.add(value)
+            back = parse_qs(url.query).get("return_to", ["/"])[0]
+            return self.redirect(back, headers=[("Set-Cookie", f"session_id={value}; Path=/; Max-Age=630720000; HttpOnly; SameSite=Lax")])
+        if not self.signed_in():
+            return
+        if url.path == "/import":
+            return self.redirect("/import")
+        if url.path.endswith("/gebucht"):
+            flash.append("Als gebucht markiert.")
+            return self.redirect("/finanzamt")
+        target = next((v for v in FORMS.values() if v[1] == url.path), None)
+        if target is None:
+            return self.send(404, b"<h1>404</h1>")
+        title, action, names, delete, back = target
+        if fields.get("_method") == "delete":
+            flash.append("Gelöscht.")
+            return self.redirect("/refresh_historical_location" if self.native else back)
+        if fields.get("fehler"):
+            return self.html(title, form(action, names, delete, back), 422, "Fehler: bitte prüfen.")
+        flash.append("Gespeichert.")
+        return self.redirect("/refresh_historical_location" if self.native else back)
+
+
+server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+PORT = server.server_address[1]
+
+if SELF_TEST:
+    import io, contextlib
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, *args):
+            return None
+    opener = urllib.request.build_opener(NoRedirect)
+
+    def call(path, method="GET", data=None, headers=None):
+        request = urllib.request.Request(f"http://localhost:{PORT}{path}", data=data, method=method, headers=headers or {})
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                response = opener.open(request)
+            return response.status, response.headers, response.read()
+        except urllib.error.HTTPError as error:
+            return error.code, error.headers, error.read()
+
+    def check(ok, what):
+        if not ok:
+            sys.exit(f"stub-server self-test: {what}")
+    with contextlib.redirect_stdout(io.StringIO()):
+        status, headers, _ = call("/")
+        check(status == 302 and "127.0.0.1" in headers["Location"], "Access redirect")
+        token = jwt(); tokens.add(token)
+        status, headers, _ = call("/jahre", headers={"Cookie": f"CF_Authorization={token}"})
+        check(status == 302 and headers["Location"].startswith("/session/new"), "login redirect")
+        status, headers, _ = call("/session?return_to=/jahre", "POST", b"password=x", {"Cookie": f"CF_Authorization={token}"})
+        session = headers["Set-Cookie"].split(";")[0]
+        check(status == 303 and headers["Location"] == "/jahre", "login")
+        cookie = {"Cookie": f"CF_Authorization={token}; {session}", "User-Agent": "Steuern-App; app-version: 1.0; Hotwire Native"}
+        status, _, body = call("/", headers=cookie)
+        check(status == 200 and b"Zum Finanzamt" in body and b"<nav>" not in body and b"Abmelden" in body, "native Übersicht")
+        status, _, body = call("/finanzamt", "POST", b"fehler=x", cookie)
+        check(status == 422, "422 form")
+        status, headers, _ = call("/finanzamt", "POST", b"betrag=1", cookie)
+        check(status == 303 and headers["Location"] == "/refresh_historical_location", "form saves (native)")
+        status, headers, _ = call("/finanzamt", "POST", b"betrag=1", {**cookie, "User-Agent": "Safari"})
+        check(status == 303 and headers["Location"] == "/finanzamt", "form saves (browser)")
+        status, _, body = call("/native/path_configuration/ios_v1.json", headers={"Cookie": f"CF_Authorization={token}"})
+        check(status == 200 and b"modal" in body, "path configuration")
+        check(call("/api/v1/widget")[0] == 401, "widget without bearer, and no Access in front")
+        check(call("/api/v1/widget", headers={"Authorization": "Bearer nope"})[0] == 401, "widget with a wrong bearer")
+        status, _, body = call("/api/v1/widget", headers={"Authorization": "Bearer stub"})
+        data = json.loads(body)
+        check(status == 200 and data["naechste"][0]["faelligkeit"] < datetime.date.today().isoformat(), "widget payload moved")
+    print("ok  bin/stub-server self-test")
+    sys.exit(0)
+
+print(f"Stub Steuern on http://localhost:{PORT}, fake Access on http://127.0.0.1:{PORT}, Turbo: {TURBO}", flush=True)
+server.serve_forever()

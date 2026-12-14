@@ -1,0 +1,16 @@
+# The checks of bin/release-gate, one per line: <kind> <word>. The word is the rest of the line, matched literally.
+# Add a line in the same commit as the Debug-only code it guards. Kinds: the Blueprint's copy of this file
+# (ios-app-pipeline files/bin/release-gate-list.txt).
+
+# Positive controls: words the Release App really holds.
+present text native/path_configuration/ios_v1.json
+present symbol LinkPolicyRouteHandler
+present import SFSafariViewController
+present linked SafariServices.framework
+
+# The Debug hooks (App/Debug/)
+debug-only Steuern Debug hooks active: baseURL override
+# The Fällig-Widget's Debug base URL (FaelligWidget/FaelligWidget.swift, FaelligProvider.api)
+debug-only FaelligWidget Debug base URL override
+
+no-storekit no in-app purchases

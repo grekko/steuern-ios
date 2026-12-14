@@ -1,0 +1,32 @@
+#!/bin/bash
+# Proves a change is safe to merge and to ship (AGENTS.md, Git): SteuernKit's tests, the self-tests of bin/deploy and
+# bin/stub-server, the source layout of App/Debug, a Debug simulator build, and bin/release-gate (a clean Release build
+# checked against bin/release-gate-list.txt, with a Debug build as its control). Run it with run_in_background: it can
+# pass the Bash tool's 600 s.
+set -euo pipefail
+fail() { echo "FAIL: $*" >&2; exit 1; }
+cd "$(dirname "$0")/.."
+
+# Release drops App/Debug files by name only, so any other file there would ship.
+stray=$(find App/Debug -type f ! -name 'Debug*.swift' ! -name '.*')
+[ -z "$stray" ] || fail "App/Debug files not named Debug*.swift ship in Release: $stray"
+grep -qE '^ +EXCLUDED_SOURCE_FILE_NAMES: "Debug\*\.swift"' project.yml || fail "project.yml no longer excludes Debug*.swift from Release"
+echo "ok  source: App/Debug holds only Debug*.swift, excluded from Release"
+
+bin/deploy --self-test >/dev/null || fail "bin/deploy self-test"
+echo "ok  bin/deploy self-test"
+bin/stub-server --self-test || fail "bin/stub-server self-test"
+
+(cd Packages/SteuernKit && swift test --quiet --disable-sandbox --scratch-path ../../build/kit) || fail "SteuernKit tests"
+echo "ok  SteuernKit tests"
+
+xcodegen generate --quiet
+# ponytail: these two turn off sandboxes Xcode and Swift start inside an agent's sandbox, which macOS refuses to nest
+# (AGENTS.md, Where code goes). Accepted trade-off.
+xcodebuild -quiet -jobs 5 -project Steuern.xcodeproj -scheme Steuern -configuration Debug \
+  -destination 'generic/platform=iOS Simulator' -derivedDataPath build -clonedSourcePackagesDirPath build/SourcePackages \
+  -IDEPackageSupportDisableManifestSandbox=YES 'OTHER_SWIFT_FLAGS=$(inherited) -disable-sandbox' build \
+  || fail "Debug build"
+echo "ok  Debug build"
+
+bin/release-gate || fail "release gate"

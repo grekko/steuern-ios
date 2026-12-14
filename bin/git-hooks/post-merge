@@ -1,0 +1,5 @@
+#!/bin/sh
+# Git LFS's own hook: core.hooksPath points here, so .git/hooks no longer runs (G-GIT-5).
+command -v git-lfs >/dev/null 2>&1 || { echo >&2 "git-lfs not found on PATH"; exit 2; }
+git lfs post-merge "$@"
+exec "$(dirname "$0")/xcodegen"

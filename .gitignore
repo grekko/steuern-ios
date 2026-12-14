@@ -1,0 +1,12 @@
+.DS_Store
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+.claude/.cc-writes/
+.claude/worktrees/
+.claude/settings.local.json
+tmp/
+*.xcodeproj/
+.build/
+.swiftpm/

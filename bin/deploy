@@ -1,0 +1,194 @@
+#!/bin/bash
+# The Project's deploy command (Command Center: `bin/cc deploy --project` runs it in the Home on a clean, pushed main).
+# Uploads a TestFlight build only when app code changed since the newest build in App Store Connect, then waits until
+# the build is VALID and in the internal group. Exits non-zero with the state it saw when that fails or times out.
+# With nothing to upload it checks (and waits for) the newest build the same way, so a re-run can't hide a failed one.
+# If the newest build failed processing and HEAD's build number differs from it, it uploads HEAD.
+#   bin/deploy             upload if needed, wait for TestFlight
+#   bin/deploy --dry-run   only say whether it would upload and why
+#   bin/deploy --self-test the same logic against fake asc and testflight in a throwaway repo
+# The canonical companion-app copy (rails-companion-ios skill, files/bin/deploy, from command-center-ios bin/deploy);
+# depot-ios adopts it through that skill's reference/retrofit-checks.md. No placeholders: the App Store Connect app ID
+# is bin/asc's app_id() (project.yml's application bundle ID; ASC_APP_ID overrides it), and the app code is every folder
+# a target's `sources` in project.yml names, plus Packages and project.yml.
+# Needs the ios-app-pipeline skill's files/bin/asc as bin/asc: an older bin/asc without app_id() stops it with a message.
+# Works on the git repo of the current directory. Env (the self-test sets them): DEPLOY_ASC, DEPLOY_TESTFLIGHT
+# (commands to call), POLL_SECONDS, POLL_LIMIT.
+set -euo pipefail
+here=$(cd "$(dirname "$0")/.." && pwd)
+ASC=${DEPLOY_ASC:-$here/bin/asc}
+TESTFLIGHT=${DEPLOY_TESTFLIGHT:-$here/bin/testflight}
+POLL_SECONDS=${POLL_SECONDS:-30}
+POLL_LIMIT=${POLL_LIMIT:-60}   # 60 × 30 s = 30 minutes
+APP_ID= PATHS=()  # set by deploy()
+
+json() { python3 -I -c 'import json,sys; d=json.load(sys.stdin)["data"]; d=d[0] if isinstance(d,list) and d else d; print(eval(sys.argv[1]) if d else "")' "$1"; }
+app_id() {
+  [ -z "${ASC_APP_ID:-}" ] || { echo "$ASC_APP_ID"; return; }
+  python3 -I -c 'import runpy, sys
+f = runpy.run_path(sys.argv[1], run_name="asc").get("app_id")
+if not f:
+    sys.exit("bin/asc is older than this script: copy files/bin/asc from the ios-app-pipeline skill again")
+print(f())' "$ASC"
+}
+# One line per folder a target's sources names (string or `path:` form), then Packages and project.yml.
+app_paths() {
+  ruby -ryaml -rdate -e 'y = YAML.safe_load(File.read("project.yml"), permitted_classes: [Date, Time], aliases: true)
+    (y["targets"] || {}).each_value { |t| [t["sources"]].flatten.compact.each { |s| p = s.is_a?(Hash) ? s["path"] : s; puts p if p } }
+    puts "Packages", "project.yml"' | sort -u
+}
+latest() { "$ASC" GET "/v1/builds?filter[app]=$APP_ID&sort=-uploadedDate&limit=1"; }
+
+# Waits until build $1, the newest one, is VALID and IN_BETA_TESTING.
+await_build() {
+  local want=$1 out id state beta i
+  for ((i = 0; i < POLL_LIMIT; i++)); do
+    [ "$i" -eq 0 ] || sleep "$POLL_SECONDS"
+    # A failed poll (network, 5xx) is retried on the next round.
+    out=$(latest 2>/dev/null || true)
+    [ "$(json 'd["attributes"]["version"]' <<<"$out" 2>/dev/null || true)" = "$want" ] || { state="not listed"; continue; }
+    id=$(json 'd["id"]' <<<"$out")
+    state=$(json 'd["attributes"]["processingState"]' <<<"$out")
+    case $state in
+      VALID) ;;
+      PROCESSING) continue ;;
+      *)
+        echo "Build $want failed processing: $state." >&2
+        echo "Its commit can't be uploaded again: it needs a new commit that changes app code or bin/testflight." >&2
+        return 1 ;;
+    esac
+    beta=$("$ASC" GET "/v1/builds/$id/buildBetaDetail" 2>/dev/null | json 'd["attributes"]["internalBuildState"]' 2>/dev/null || true)
+    [ "$beta" = IN_BETA_TESTING ] && { echo "Build $want is VALID and IN_BETA_TESTING"; return 0; }
+    state="VALID, internalBuildState ${beta:-unknown}"
+  done
+  echo "Build $want not in TestFlight after $((POLL_LIMIT * POLL_SECONDS)) s: last state $state" >&2
+  return 1
+}
+
+deploy() {
+  local dry=${1:-} info last state commit c why
+  cd "$(git rev-parse --show-toplevel)"
+  APP_ID=$(app_id)
+  [ -n "$APP_ID" ] || { echo "No App Store Connect app ID" >&2; return 1; }
+  local p
+  while IFS= read -r p; do PATHS+=("$p"); done < <(app_paths)
+  info=$(latest | json 'd["attributes"]["version"] + " " + d["attributes"]["processingState"]')
+  read -r last state <<<"$info"
+  [ -n "$last" ] || { echo "No build found in App Store Connect for app $APP_ID" >&2; return 1; }
+  # bin/testflight sets the build number to `git rev-list --count HEAD`: find the commit on main's first-parent line.
+  commit=
+  for c in $(git rev-list --first-parent HEAD); do
+    [ "$(git rev-list --count "$c")" = "$last" ] && { commit=$c; break; }
+  done
+  if [ -z "$commit" ]; then
+    why="no commit on this branch matches build $last"
+  elif ! git diff --quiet "$commit" HEAD -- "${PATHS[@]}"; then
+    why="$(git diff --name-only "$commit" HEAD -- "${PATHS[@]}" | wc -l | tr -d ' ') app files changed since build $last"
+  elif [ "$state" != VALID ] && [ "$state" != PROCESSING ] && [ "$(git rev-list --count HEAD)" != "$last" ]; then
+    why="build $last failed processing: $state"
+  elif [ "$dry" = --dry-run ] && [ "$state" != VALID ] && [ "$state" != PROCESSING ]; then
+    echo "would fail: build $last failed processing: $state"
+    return
+  else
+    echo "No app change since build $last (${commit:0:7}, $state), nothing to upload"
+    [ "$dry" = --dry-run ] || await_build "$last"
+    return
+  fi
+  if [ "$dry" = --dry-run ]; then echo "would upload: $why"; return; fi
+  echo "uploading: $why"
+
+  "$TESTFLIGHT"
+  await_build "$(git rev-list --count HEAD)"
+}
+
+self_test() {
+  local t out rc n calls
+  t=$(mktemp -d); trap "rm -rf '$t'" EXIT
+  mkdir -p "$t/repo/App" "$t/repo/Widget" "$t/fake"
+  cd "$t/repo"
+  printf '%s\n' 'name: Fake' 'targets:' '  Fake:' '    type: application' '    sources:' '      - path: App' \
+    '  Widget:' '    type: app-extension' '    sources: [Widget]' >project.yml
+  git init -q -b main
+  git config user.email t@t; git config user.name t; git config commit.gpgsign false
+  commit() { echo "$2" >"$1"; git add -A; git commit -qm "$2"; }
+  dry() {  # expected start of the output, newest build, processing state: one read, no upload, no poll
+    local want=$1; shift
+    mode=--dry-run; run "$@"; mode=
+    [[ "$rc $n $calls $out" == "0 0 1 $want"* ]] || { echo "FAIL self-test '--dry-run $*': exit/uploaded/calls '$rc $n $calls', wanted '0 0 1' and '${want}…'"$'\n'"$out" >&2; exit 1; }
+  }
+  commit App/a.swift 1; commit README.md 2
+  # Fake asc: the newest build is $FAKE/version. $FAKE/state and $FAKE/beta hold one state per line; each read
+  # takes the next line, the last one stays.
+  cat >"$t/asc" <<'EOF'
+#!/usr/bin/env python3
+# Fake bin/asc: loaded by app_id() (app_id() returns P7, absent with FAKE_NO_APP_ID set), run as `asc GET <path>`.
+import os, sys
+if not os.environ.get("FAKE_NO_APP_ID"):
+    def app_id():
+        return "P7"
+def next_line(path):
+    lines = open(path).read().splitlines()
+    if len(lines) > 1:
+        open(path, "w").write("\n".join(lines[1:]) + "\n")
+    return lines[0]
+if __name__ == "__main__":
+    fake, path = os.environ["FAKE"], sys.argv[2]
+    open(fake + "/calls", "a").write(path + "\n")
+    if path.endswith("/buildBetaDetail"):
+        print('{"data":{"attributes":{"internalBuildState":"%s"}}}' % next_line(fake + "/beta"))
+    else:
+        version = open(fake + "/version").read().strip()
+        print('{"data":[{"id":"b1","attributes":{"version":"%s","processingState":"%s"}}]}' % (version, next_line(fake + "/state")))
+EOF
+  # Fake testflight: uploads HEAD's build number.
+  cat >"$t/tf" <<'EOF'
+#!/bin/bash
+git rev-list --count HEAD >"$FAKE/version"; touch "$FAKE/uploaded"
+EOF
+  chmod +x "$t/asc" "$t/tf"
+  run() {  # newest build, processing states, beta states; $mode is passed on; sets rc, out, n (1 if it uploaded), calls
+    echo "$1" >"$t/fake/version"; printf '%s\n' $2 >"$t/fake/state"; printf '%s\n' ${3:-IN_BETA_TESTING} >"$t/fake/beta"
+    rm -f "$t/fake/uploaded"; : >"$t/fake/calls"
+    rc=0; out=$(FAKE=$t/fake ASC_APP_ID=${appid-A1} FAKE_NO_APP_ID=${noapp:-} DEPLOY_ASC=$t/asc DEPLOY_TESTFLIGHT=$t/tf POLL_SECONDS=0 POLL_LIMIT=2 "$here/bin/deploy" ${mode:-} 2>&1) || rc=$?
+    calls=$(wc -l <"$t/fake/calls" | tr -d ' ')
+    n=0; [ ! -f "$t/fake/uploaded" ] || n=1
+  }
+  expect() { [ "$rc $n" = "$1" ] || { echo "FAIL self-test '$2': exit/uploaded was '$rc $n', wanted '$1'"$'\n'"$out" >&2; exit 1; }; }
+  run 2 VALID;      expect "0 0" "same build as HEAD: skip"
+  run 1 VALID;      expect "0 0" "docs-only change since build: skip"
+  run 1 "INVALID VALID"; expect "0 1" "newest build failed processing, HEAD differs: upload"
+  run 2 INVALID;    expect "1 0" "newest build failed processing and is HEAD: non-zero"
+  [[ $out == *"needs a new commit"* ]] || { echo "FAIL self-test: no advice after failed processing"$'\n'"$out" >&2; exit 1; }
+  dry "would fail: build 2 failed processing: INVALID" 2 INVALID
+  dry "No app change" 2 VALID
+  dry "would upload" 1 INVALID
+  run 1 "PROCESSING PROCESSING VALID";  expect "0 0" "re-run while processing: waits for that build"
+  run 1 PROCESSING; expect "1 0" "re-run, stays processing: non-zero"
+  commit App/a.swift 3
+  run 2 VALID;      expect "0 1" "app change since build: upload"
+  dry "would upload" 2 VALID
+  run 99 VALID;     expect "0 1" "no commit matches the build: upload"
+  run 2 INVALID;    expect "1 1" "processing fails: non-zero"
+  run 2 PROCESSING; expect "1 1" "stays PROCESSING: non-zero"
+  run 2 VALID READY_FOR_BETA_TESTING;   expect "1 1" "VALID, never IN_BETA_TESTING: non-zero"
+  # Side-branch commits count 4 and 5, the merge 6. Commit 4 has HEAD's app code, so only --first-parent uploads.
+  git checkout -qb side; commit App/a.swift 4; commit README.md 5
+  git checkout -q main; git merge -q --no-ff --no-edit side
+  run 4 VALID;      expect "0 1" "build count only a side-branch commit has: upload"
+  # Folders come from project.yml: an extension's (sources in string form) counts as app code.
+  commit Widget/w.swift 7
+  run 6 VALID;      expect "0 1" "extension change since build: upload"
+  [[ $(head -1 "$t/fake/calls") == "/v1/builds?filter[app]=A1&"* ]] || { echo "FAIL self-test: ASC_APP_ID not used"$'\n'"$(cat "$t/fake/calls")" >&2; exit 1; }
+  # Without ASC_APP_ID the ID comes from bin/asc's app_id(); an old bin/asc without it stops before any call.
+  appid= run 7 VALID; expect "0 0" "app ID from bin/asc's app_id()"
+  [[ $(head -1 "$t/fake/calls") == "/v1/builds?filter[app]=P7&"* ]] || { echo "FAIL self-test: app_id() not used"$'\n'"$(cat "$t/fake/calls")" >&2; exit 1; }
+  appid= noapp=1 run 7 VALID; expect "1 0" "bin/asc without app_id(): non-zero"
+  [[ $out == *"bin/asc is older than this script"* && $calls == 0 ]] || { echo "FAIL self-test: no 'older' message, or calls made"$'\n'"$out" >&2; exit 1; }
+  echo "ok  bin/deploy self-test"
+}
+
+case ${1:-} in
+  --self-test) self_test ;;
+  --dry-run|"") deploy "${1:-}" ;;
+  *) echo "usage: bin/deploy [--dry-run|--self-test]" >&2; exit 2 ;;
+esac

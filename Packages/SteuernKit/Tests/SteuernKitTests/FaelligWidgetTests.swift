@@ -1,0 +1,262 @@
+import Foundation
+import SteuernKit
+import Testing
+
+/// The repo root, four folders above this file.
+let repo = URL(fileURLWithPath: #filePath)
+    .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    .deletingLastPathComponent().deletingLastPathComponent()
+
+/// docs/spec/payloads/widget.json, the same file bin/stub-server serves at /api/v1/widget.
+func widgetFixture() throws -> Data {
+    try Data(contentsOf: repo.appending(path: "docs/spec/payloads/widget.json"))
+}
+
+let berlin = TimeZone(identifier: "Europe/Berlin")!
+
+func day(_ text: String, _ time: String = "12:00") -> Date {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.timeZone = berlin
+    formatter.dateFormat = "yyyy-MM-dd HH:mm"
+    return formatter.date(from: "\(text) \(time)")!
+}
+
+@Suite("Fällig-Widget: payload and text (FW-1 to FW-6)")
+struct FaelligTests {
+    let faellig: Faellig
+
+    init() throws { faellig = try Faellig.decode(widgetFixture()) }
+
+    @Test func decodesTheFixture() {
+        #expect(faellig.anzahl == 4)
+        #expect(faellig.ohneBetrag == 1)
+        #expect(faellig.naechste.count == 4)
+        #expect(faellig.naechste[1].betrag == nil)
+        #expect(faellig.naechste[0].artLabel == "USt-VA")
+    }
+
+    @Test func headerAndTotal() {
+        let now = day("2030-01-15")
+        #expect(faellig.faelligBis(now: now, in: berlin) == "15.04.")
+        #expect(faellig.summeText == "2.150,50 €")
+        #expect(faellig.counts == "4 offen · 1 ohne Betrag")
+    }
+
+    @Test func countsLeaveOutOhneBetragAtZero() throws {
+        let json = #"{"generated_at":"2030-01-15T17:04:00+01:00","bis":"2030-04-15","summe":"0","anzahl":1,"ohne_betrag":0,"naechste":[]}"#
+        let one = try Faellig.decode(Data(json.utf8))
+        #expect(one.counts == "1 offen")
+    }
+
+    /// FW-5: nothing due. No rows, no footer; the widget shows „Nichts fällig bis 15.04.".
+    @Test func emptyPayload() throws {
+        let json = #"{"generated_at":"2030-01-15T17:04:00+01:00","bis":"2030-04-15","summe":"0","anzahl":0,"ohne_betrag":0,"naechste":[]}"#
+        let none = try Faellig.decode(Data(json.utf8))
+        #expect(none.rows(limit: 3, now: day("2030-01-15"), in: berlin).isEmpty)
+        #expect(none.footer(shown: 3) == "")
+        #expect(none.faelligBis(now: day("2030-01-15"), in: berlin) == "15.04.")
+    }
+
+    /// A null or malformed Fälligkeit is never „überfällig" and shows „–"; a null art_label shows „–"; a Betrag that
+    /// isn't a number shows „Betrag offen".
+    @Test func oddFields() throws {
+        let json = #"""
+        {"generated_at":null,"bis":"2030-04-15","summe":null,"anzahl":3,"ohne_betrag":0,"naechste":[
+          {"id":1,"art":null,"art_label":null,"zeitraum":"2029","faelligkeit":null,"betrag":"abc"},
+          {"id":2,"art":"x","art_label":"X","zeitraum":null,"faelligkeit":"1","betrag":"1"},
+          {"id":3,"art":"x","art_label":"X","zeitraum":null,"faelligkeit":"2030/01/01","betrag":"1"}]}
+        """#
+        let rows = try Faellig.decode(Data(json.utf8)).rows(limit: 3, now: day("2030-01-15"), in: berlin)
+        #expect(rows[0].label == "– 2029")
+        #expect(rows[0].date == "–")
+        #expect(!rows[0].overdue)
+        #expect(rows[0].betrag == "Betrag offen")
+        #expect(rows[1].date == "–")
+        #expect(!rows[1].overdue)
+        #expect(rows[2].date == "–")
+        #expect(!rows[2].overdue)
+    }
+
+    /// FW-1, FW-3: label, then the date, or „überfällig" before today.
+    @Test func rowsWithOverdue() {
+        let rows = faellig.rows(limit: 3, now: day("2030-01-15"), in: berlin)
+        #expect(rows.count == 3)
+        #expect(rows[0].label == "USt-VA 2029/11")
+        #expect(rows[0].date == "überfällig")
+        #expect(rows[0].overdue)
+        #expect(rows[1].date == "10.02.")
+        #expect(!rows[1].overdue)
+        #expect(rows[1].betrag == "Betrag offen")
+        #expect(rows[0].betrag == "410,00 €")
+    }
+
+    /// Due today is not overdue.
+    @Test func dueTodayIsNotOverdue() {
+        let rows = faellig.rows(limit: 1, now: day("2030-01-10", "23:59"), in: berlin)
+        #expect(!rows[0].overdue)
+        #expect(rows[0].date == "10.01.")
+    }
+
+    /// FW-4: an Erstattung in cyan with a real minus; a positive Betrag plain.
+    @Test func erstattungTone() {
+        let rows = faellig.rows(limit: 4, now: day("2030-01-15"), in: berlin)
+        #expect(rows[2].betrag == "\u{2212}250,00 €")
+        #expect(rows[2].tone == .erstattung)
+        #expect(rows[3].tone == .plain)
+        #expect(rows[3].betrag == "1.990,50 €")
+        #expect(rows[1].tone == .plain)
+    }
+
+    @Test func dateWithYearWhenNotTheCurrentOne() {
+        let rows = faellig.rows(limit: 4, now: day("2029-12-01"), in: berlin)
+        #expect(rows[3].date == "10.03.2030")
+    }
+
+    /// FW-2: "+1 weitere" beyond the rows shown.
+    @Test func footer() {
+        #expect(faellig.footer(shown: 3) == "+1 weitere · 1 ohne Betrag")
+        #expect(faellig.footer(shown: 4) == "1 ohne Betrag")
+    }
+
+    /// FW-6: the time of generated_at, with the date when not today.
+    @Test func time() {
+        #expect(faellig.time(now: day("2030-01-15", "18:00"), in: berlin) == "17:04")
+        #expect(faellig.time(now: day("2030-01-16", "00:01"), in: berlin) == "15.01. 17:04")
+    }
+
+    @Test func nextMidnight() {
+        #expect(Faellig.nextMidnight(after: day("2030-01-15", "17:04"), in: berlin) == day("2030-01-16", "00:00"))
+        // DST starts on 31 March 2030: that day has 23 hours.
+        #expect(Faellig.nextMidnight(after: day("2030-03-31", "12:00"), in: berlin) == day("2030-04-01", "00:00"))
+    }
+
+    @Test func euroFormatting() {
+        #expect(Faellig.euro(Decimal(string: "1000.5")) == "1.000,50 €")
+        #expect(Faellig.euro(Decimal(string: "-0.4")) == "\u{2212}0,40 €")
+        #expect(Faellig.euro(Decimal(string: "0")) == "0,00 €")
+        #expect(Faellig.euro(Decimal(string: "1234567.005")) == "1.234.567,01 €")
+        #expect(Faellig.euro(nil) == "Betrag offen")
+        #expect(Faellig.euro(Decimal(string: "-0.005")) == "\u{2212}0,01 €")
+        #expect(Faellig.euro(Decimal(string: "-0.004")) == "0,00 €")
+    }
+}
+
+@Suite("Fällig-Widget: request and answer (FW-7, FW-12)")
+struct FaelligAPITests {
+    let api = FaelligAPI(base: URL(string: "https://steuern.grekko.de")!)
+    let zugang = WidgetZugang(apiToken: "t0ken")
+
+    func response(_ status: Int, host: String = "steuern.grekko.de", type: String = "application/json") -> HTTPURLResponse {
+        HTTPURLResponse(url: URL(string: "https://\(host)/api/v1/widget")!, statusCode: status, httpVersion: nil,
+                        headerFields: ["Content-Type": type])!
+    }
+
+    @Test func requestCarriesTheThreeHeaders() throws {
+        let request = try #require(api.request(zugang))
+        #expect(request.url?.absoluteString == "https://steuern.grekko.de/api/v1/widget")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer t0ken")
+        // ADR 0002: the widget path bypasses Access, so no service token goes along.
+        #expect(request.value(forHTTPHeaderField: "CF-Access-Client-Id") == nil)
+        #expect(request.value(forHTTPHeaderField: "CF-Access-Client-Secret") == nil)
+    }
+
+    @Test func noRequestWithoutAZugang() {
+        #expect(api.request(nil) == nil)
+        #expect(api.request(WidgetZugang(apiToken: "")) == nil)
+        #expect(api.request(WidgetZugang(apiToken: nil)) == nil)
+    }
+
+    @Test func classifiesAnswers() throws {
+        let data = try widgetFixture()
+        guard case .faellig = api.outcome(data: data, response: response(200)) else { Issue.record("200"); return }
+        #expect(api.outcome(data: nil, response: response(401)) == .needsZugang)
+        #expect(api.outcome(data: nil, response: response(403)) == .needsZugang)
+        #expect(api.outcome(data: nil, response: response(429)) == .keepLast)
+        #expect(api.outcome(data: nil, response: response(503)) == .keepLast)
+        #expect(api.outcome(data: Data("<html>".utf8), response: response(200, type: "text/html")) == .keepLast)
+        #expect(api.outcome(data: data, response: response(200, host: "grekko.cloudflareaccess.com")) == .keepLast)
+        #expect(api.outcome(data: nil, response: nil) == .keepLast)
+        #expect(api.outcome(data: data, response: response(200, host: "steuern.grekko.de:8443")) == .keepLast)
+    }
+}
+
+@Suite("Widget-Zugang: what a paste writes (FW-9, FW-11)")
+struct WidgetZugangTests {
+    @Test func oneLineWritesTheToken() {
+        #expect(WidgetZugang.paste("tok\n") == .token("tok"))
+        #expect(WidgetZugang.paste("  tok \r\n") == .token("tok"))
+    }
+
+    @Test func anythingElseIsRefused() {
+        #expect(WidgetZugang.paste("") == .invalid)
+        #expect(WidgetZugang.paste(nil) == .invalid)
+        #expect(WidgetZugang.paste("a\nb") == .invalid)
+        #expect(WidgetZugang.paste("tok\nid.access\nsec") == .invalid)  // the old three-line paste
+        #expect(WidgetZugang.paste("a\nb\nc\nd") == .invalid)
+        #expect(WidgetZugang.paste("a\n\nb\nc") == .invalid)
+    }
+}
+
+@Suite("Tabs: which links switch tabs (AB-3, AB-4)")
+struct SteuernTabTests {
+    let base = URL(string: "https://steuern.grekko.de")!
+
+    @Test func tabRoots() {
+        #expect(SteuernTab.root(of: URL(string: "https://steuern.grekko.de/")!, base: base) == .uebersicht)
+        #expect(SteuernTab.root(of: URL(string: "https://steuern.grekko.de")!, base: base) == .uebersicht)
+        #expect(SteuernTab.root(of: URL(string: "https://steuern.grekko.de/jahre")!, base: base) == .jahre)
+        #expect(SteuernTab.root(of: URL(string: "https://steuern.grekko.de/finanzamt?x=1")!, base: base) == .finanzamt)
+        #expect(SteuernTab.root(of: URL(string: "https://steuern.grekko.de/finanzamt/new")!, base: base) == nil)
+        #expect(SteuernTab.root(of: URL(string: "https://example.com/jahre")!, base: base) == nil)
+    }
+
+    @Test func url() {
+        #expect(SteuernTab.jahre.url(base: base).absoluteString == "https://steuern.grekko.de/jahre")
+        #expect(SteuernTab.uebersicht.url(base: base).absoluteString == "https://steuern.grekko.de/")
+    }
+
+    /// A link to a tab's own page shows that tab at its root: from another tab, from a sheet or a pushed page of the
+    /// same tab, and from the login page (AB-4). Only a reload of the root page on screen stays (pull to refresh).
+    @Test func switching() {
+        let finanzamt = URL(string: "https://steuern.grekko.de/finanzamt")!
+        let root = URL(string: "https://steuern.grekko.de/")!
+        #expect(SteuernTab.switchTarget(for: finanzamt, from: .uebersicht, shown: root, base: base) == .finanzamt)
+        #expect(SteuernTab.switchTarget(for: finanzamt, from: .finanzamt, shown: finanzamt, base: base) == nil)
+        // the import sheet over Jahre, or a pushed page: nothing is the single page shown
+        #expect(SteuernTab.switchTarget(for: URL(string: "https://steuern.grekko.de/jahre")!, from: .jahre, shown: nil, base: base) == .jahre)
+        // after Steuern's login, the redirect to the Übersicht replaces the login page
+        #expect(SteuernTab.switchTarget(for: root, from: .uebersicht, shown: URL(string: "https://steuern.grekko.de/session/new")!, base: base) == .uebersicht)
+        #expect(SteuernTab.switchTarget(for: URL(string: "https://steuern.grekko.de/jahre/2030/edit")!, from: .uebersicht, shown: root, base: base) == nil)
+    }
+
+    @Test func signedInPage() {
+        #expect(SteuernTab.isSignedInPage(URL(string: "https://steuern.grekko.de/jahre")!, base: base))
+        #expect(!SteuernTab.isSignedInPage(URL(string: "https://steuern.grekko.de/session/new")!, base: base))
+        #expect(!SteuernTab.isSignedInPage(URL(string: "https://grekko.cloudflareaccess.com/")!, base: base))
+    }
+}
+
+@Suite("Link policy and the Access cookie (AB-1, AB-2, AB-10)")
+struct LinkPolicyTests {
+    let base = URL(string: "https://steuern.grekko.de")!
+
+    @Test func destinations() {
+        #expect(LinkPolicy.destination(of: URL(string: "https://steuern.grekko.de/jahre")!, base: base) == .app)
+        #expect(LinkPolicy.destination(of: URL(string: "https://grekko.cloudflareaccess.com/cdn-cgi/access/login")!, base: base) == .accessLogin)
+        #expect(LinkPolicy.destination(of: URL(string: "https://steuern.grekko.de/cdn-cgi/access/authorized")!, base: base) == .accessLogin)
+        #expect(LinkPolicy.destination(of: URL(string: "https://depot.grekko.de/cdn-cgi/access/authorized")!, base: base) == .accessLogin)
+        #expect(LinkPolicy.destination(of: URL(string: "https://www.elster.de/")!, base: base) == .external)
+        #expect(LinkPolicy.destination(of: URL(string: "mailto:a@b.de")!, base: base) == .external)
+        #expect(LinkPolicy.destination(of: URL(string: "https://depot.grekko.de/jahre")!, base: base) == .external)
+        #expect(LinkPolicy.destination(of: URL(string: "http://steuern.grekko.de/jahre")!, base: base) == .external)
+        #expect(LinkPolicy.destination(of: URL(string: "http://depot.grekko.de/cdn-cgi/access/authorized")!, base: base) == .external)
+    }
+
+    @Test func jwtExpiry() {
+        // {"exp": 1900000000}
+        let token = "eyJhbGciOiJSUzI1NiJ9.eyJleHAiOjE5MDAwMDAwMDB9.c2ln"
+        #expect(LinkPolicy.jwtExpiry(token) == Date(timeIntervalSince1970: 1_900_000_000))
+        #expect(LinkPolicy.jwtExpiry("nope") == nil)
+    }
+}

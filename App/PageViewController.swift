@@ -1,0 +1,35 @@
+@preconcurrency import HotwireNative
+import UIKit
+import WebKit
+
+/// Every Steuern page. Keeps the bar's title on the page's `<title>`, which Hotwire reads once at the render, when
+/// WebKit may not have it yet (G-HUI-1); fits itself to the stack it lands in (`AppRouter.fit`).
+final class PageViewController: HotwireWebViewController {
+    private var titleObservation: NSKeyValueObservation?
+
+    override func didMove(toParent parent: UIViewController?) {
+        super.didMove(toParent: parent)
+        guard let parent else { return }
+        AppRouter.shared.fit(self, into: parent)
+    }
+
+    override func visitableDidActivateWebView(_ webView: WKWebView) {
+        super.visitableDidActivateWebView(webView)
+        titleObservation = webView.observe(\.title) { [weak self] webView, _ in
+            MainActor.assumeIsolated {
+                guard let title = webView.title, !title.isEmpty else { return }
+                self?.navigationItem.title = title
+            }
+        }
+    }
+
+    override func visitableWillDeactivateWebView() {
+        titleObservation = nil
+        super.visitableWillDeactivateWebView()
+    }
+
+    override func visitableDidRender() {
+        super.visitableDidRender()
+        if let landed = visitableView.webView?.url { AppRouter.shared.pageRendered(landed) }
+    }
+}

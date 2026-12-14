@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Creates the App's internal TestFlight group with access to all builds, and adds the team's user to it as tester.
+
+    bin/testflight-group               find or create the group, then add the user unless already in it
+    bin/testflight-group --self-test   runs against a fake bin/asc call; no network
+
+An App Store Connect write: ask the Main Operator before each run (nothing refuses it in a Worker).
+Safe to run again: an existing group (same name) is reused, and a user already in it is not added twice.
+The tester is the first user `GET /v1/users` lists: on a one-person team, the Main Operator.
+No placeholders: the App's App Store Connect id is looked up from the bundle ID of project.yml's `type: application`
+target (ASC_APP_ID in the environment overrides it). Loads the App's bin/asc.
+"""
+import os, runpy, sys
+
+GROUP = "Main Operator"
+ASC = runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "asc"), run_name="asc")  # the App's bin/asc
+asc, app_id = ASC.get("call"), ASC.get("app_id")
+if not (asc and app_id):
+    sys.exit("bin/asc is older than this script: copy files/bin/asc again")
+
+
+def main():
+    app = app_id(asc)  # ASC_APP_ID, else looked up by project.yml's bundle ID
+    group = next((g["id"] for g in asc("GET", f"/v1/apps/{app}/betaGroups?limit=200")["data"]
+                  if g["attributes"]["name"] == GROUP), None)
+    if group:
+        print(f"Group {GROUP}: {group}, exists")
+    else:
+        group = asc("POST", "/v1/betaGroups", {"data": {"type": "betaGroups",
+            "attributes": {"name": GROUP, "isInternalGroup": True, "hasAccessToAllBuilds": True},
+            "relationships": {"app": {"data": {"type": "apps", "id": app}}}}})["data"]["id"]
+        print(f"Group {GROUP}: {group}, created")
+    user = asc("GET", "/v1/users?limit=1")["data"][0]["attributes"]
+    email = user["username"]
+    # Checked first instead of relying on the POST's answer for a duplicate tester, which wasn't observed.
+    if any(t["attributes"].get("email", "").lower() == email.lower()
+           for t in asc("GET", f"/v1/betaGroups/{group}/betaTesters?limit=200")["data"]):
+        print(f"Tester {email}: already in the group")
+        return 0
+    tester = asc("POST", "/v1/betaTesters", {"data": {"type": "betaTesters",
+        "attributes": {"email": email, "firstName": user["firstName"], "lastName": user["lastName"]},
+        "relationships": {"betaGroups": {"data": [{"type": "betaGroups", "id": group}]}}}})["data"]["id"]
+    print(f"Tester {email}: added ({tester})")
+    return 0
+
+
+def self_test():
+    failures = []
+    os.environ["ASC_APP_ID"] = "A1"  # the lookup by bundle ID is bin/asc's, tested there
+
+    def case(name, fx, expect=()):
+        code, out, calls = ASC["run_main"](globals(), fx, main)
+        errs = ["exit %d" % code] if code else []
+        errs += ["output lacks %r" % e for e in expect if e not in out]
+        if errs:
+            failures.append("%s: %s\n%s" % (name, "; ".join(errs), out))
+        return calls
+
+    groups = "GET /v1/apps/A1/betaGroups?limit=200"
+    users = {"GET /v1/users?limit=1": {"data": [{"attributes": {
+        "username": "op@example.com", "firstName": "Main", "lastName": "Operator"}}]}}
+    other = {"data": [{"id": "g0", "attributes": {"name": "External"}}]}
+    mine = {"data": [{"id": "g1", "attributes": {"name": GROUP}}]}
+    no_testers = {"data": []}
+    added = {"data": {"id": "t1"}}
+
+    calls = case("creates group, adds tester", dict(users, **{
+        groups: other, "POST /v1/betaGroups": {"data": {"id": "g2"}},
+        "GET /v1/betaGroups/g2/betaTesters?limit=200": no_testers, "POST /v1/betaTesters": added}),
+        expect=["g2, created", "added (t1)"])
+    posts = [c for c in calls if c[0] == "POST"]
+    if [c[1] for c in posts] != ["/v1/betaGroups", "/v1/betaTesters"]:
+        failures.append("creates group: expected group POST, then tester POST: %s" % posts)
+    else:
+        attrs = posts[0][2]["data"]["attributes"]
+        if not (attrs["isInternalGroup"] and attrs["hasAccessToAllBuilds"] and attrs["name"] == GROUP):
+            failures.append("creates group: wrong group attributes %s" % attrs)
+        if posts[0][2]["data"]["relationships"]["app"]["data"]["id"] != "A1":
+            failures.append("creates group: not the App's id")
+        if posts[1][2]["data"]["relationships"]["betaGroups"]["data"][0]["id"] != "g2":
+            failures.append("creates group: tester not added to the new group")
+
+    calls = case("existing group", dict(users, **{
+        groups: mine, "GET /v1/betaGroups/g1/betaTesters?limit=200": no_testers, "POST /v1/betaTesters": added}),
+        expect=["g1, exists", "added (t1)"])
+    if any(c[:2] == ["POST", "/v1/betaGroups"] for c in calls):
+        failures.append("existing group: POSTed a new group")
+
+    calls = case("tester already in the group", dict(users, **{
+        groups: mine, "GET /v1/betaGroups/g1/betaTesters?limit=200":
+            {"data": [{"id": "t0", "attributes": {"email": "OP@example.com"}}]}}),
+        expect=["already in the group"])
+    if any(c[0] != "GET" for c in calls):
+        failures.append("tester already in the group: unexpected write %s" % calls)
+
+    if failures:
+        print("\n".join("FAIL " + f for f in failures))
+        return 1
+    print("self-test OK")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(self_test() if sys.argv[1:] == ["--self-test"] else main())
