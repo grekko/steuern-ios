@@ -26,6 +26,8 @@ Every figure is made up (AGENTS.md, Privacy).
   It serves STUB_WIDGET_PAYLOAD (default docs/spec/payloads/widget.json) with its dates moved so that the fixture's
   2030-01-15 is today and `generated_at` is now: the first Buchung is overdue, the others due in the coming weeks.
   STUB_WIDGET=down answers 503, to see the widget's „nicht aktualisiert".
+  STUB_WIDGET=access answers 302 to the fake Access login, as Access does when its Bypass is gone: the widget shows
+  „Widget-Zugang fehlt" (FW-7). STUB_WIDGET=html answers 200 with text/html, which counts as no answer (FW-12).
 - GET /__logout drops every Access token and session.
 
 Every request is logged. Turbo comes from the turbo-rails gem on this Mac (TURBO_JS overrides). Standard library only.
@@ -171,6 +173,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(401)
             if os.environ.get("STUB_WIDGET") == "down":
                 return self.send(503, b"down", "text/plain")
+            if os.environ.get("STUB_WIDGET") == "access":
+                return self.redirect(f"http://127.0.0.1:{PORT}/cdn-cgi/access/login/localhost?redirect_url={quote(self.path)}", 302)
+            if os.environ.get("STUB_WIDGET") == "html":
+                return self.send(200, widget_payload(), "text/html")
             return self.send(200, widget_payload(), "application/json")
         if not self.access():
             return
@@ -316,6 +322,13 @@ if SELF_TEST:
         status, _, body = call("/api/v1/widget", headers={"Authorization": "Bearer stub"})
         data = json.loads(body)
         check(status == 200 and data["naechste"][0]["faelligkeit"] < datetime.date.today().isoformat(), "widget payload moved")
+        os.environ["STUB_WIDGET"] = "access"
+        status, headers, _ = call("/api/v1/widget", headers={"Authorization": "Bearer stub"})
+        check(status == 302 and "127.0.0.1" in headers["Location"], "widget behind Access: 302 to its login")
+        os.environ["STUB_WIDGET"] = "html"
+        status, headers, _ = call("/api/v1/widget", headers={"Authorization": "Bearer stub"})
+        check(status == 200 and headers["Content-Type"] == "text/html", "widget answering HTML")
+        del os.environ["STUB_WIDGET"]
     print("ok  bin/stub-server self-test")
     sys.exit(0)
 

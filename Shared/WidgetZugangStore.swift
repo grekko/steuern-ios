@@ -2,12 +2,13 @@ import Foundation
 import Security
 import SteuernKit
 
-/// The Widget-Zugang in the Keychain group the app and the Fällig-Widget share (spec widget.md, decision 1;
-/// `rails-companion-ios/reference/native-api.md`, "Where the tokens live"). The app writes, the widget reads. Values
-/// never leave the Keychain except into the widget's request.
+/// The Widget-Zugang in the Keychain group the app and the Fällig-Widget share (spec widget.md, decision 1). The app
+/// writes, the widget reads. Values never leave the Keychain except into the widget's request.
 enum WidgetZugangStore {
-    /// `$(AppIdentifierPrefix)de.grekko.steuern-ios.shared`, as both targets' entitlements name it.
-    static let group = "G42DG8HWAK.de.grekko.steuern-ios.shared"
+    /// The Info.plist key `KeychainAccessGroup` of each target (`project.yml`), `$(AppIdentifierPrefix)de.grekko.steuern-ios.shared`
+    /// as both targets' entitlements name it: no team ID in the code. Without the key the group is empty and every
+    /// Keychain call fails, so the widget shows „Widget-Zugang fehlt" rather than reading another group.
+    static let group = Bundle.main.object(forInfoDictionaryKey: "KeychainAccessGroup") as? String ?? ""
     static let service = "de.grekko.steuern-ios.widget"
     static let account = "api-token"
     /// The Cloudflare Access service token the widget sent until ADR 0002; deleted at launch (`removeServiceToken`).

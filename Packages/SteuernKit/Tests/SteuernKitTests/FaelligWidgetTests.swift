@@ -113,6 +113,19 @@ struct FaelligTests {
         #expect(rows[3].date == "10.03.2030")
     }
 
+    /// FW-14: the made-up sample looks like a live answer: three rows, nothing overdue, a time, whatever today is.
+    @Test func sampleLooksLikeTheWidget() {
+        for now in [day("2030-01-15"), day("2031-12-31", "23:59")] {
+            let sample = Faellig.sample(now: now, in: berlin)
+            let rows = sample.rows(limit: 3, now: now, in: berlin)
+            #expect(rows.count == 3)
+            #expect(rows.allSatisfy { !$0.overdue && $0.date != "–" && $0.betrag != "Betrag offen" })
+            #expect(sample.anzahl == 3 && sample.ohneBetrag == 0)
+            #expect(sample.time(now: now, in: berlin) != nil)
+            #expect(sample != (try? Faellig.decode(widgetFixture())))  // never the fixture, never a cached answer
+        }
+    }
+
     /// FW-2: "+1 weitere" beyond the rows shown.
     @Test func footer() {
         #expect(faellig.footer(shown: 3) == "+1 weitere · 1 ohne Betrag")
@@ -174,10 +187,35 @@ struct FaelligAPITests {
         #expect(api.outcome(data: nil, response: response(403)) == .needsZugang)
         #expect(api.outcome(data: nil, response: response(429)) == .keepLast)
         #expect(api.outcome(data: nil, response: response(503)) == .keepLast)
-        #expect(api.outcome(data: Data("<html>".utf8), response: response(200, type: "text/html")) == .keepLast)
         #expect(api.outcome(data: data, response: response(200, host: "grekko.cloudflareaccess.com")) == .keepLast)
         #expect(api.outcome(data: nil, response: nil) == .keepLast)
         #expect(api.outcome(data: data, response: response(200, host: "steuern.grekko.de:8443")) == .keepLast)
+    }
+
+    /// Item 3: the widget's session follows no redirect, so a 3xx from Steuern's own host is Access's login: the
+    /// Bypass is gone.
+    @Test func anyRedirectMeansAccessIsMissing() throws {
+        for status in [301, 302, 303, 307, 308] {
+            #expect(api.outcome(data: nil, response: response(status)) == .needsZugang, "\(status)")
+        }
+        #expect(api.outcome(data: nil, response: response(302, host: "grekko.cloudflareaccess.com")) == .keepLast)
+    }
+
+    /// Item 4: only `application/json` is Steuern's answer. The real fixture with another type must not decode.
+    @Test func onlyJSONIsSteuernsAnswer() throws {
+        let data = try widgetFixture()
+        for type in ["text/html", "text/plain", "application/xml", "application/jsonp", "application/problem+json"] {
+            #expect(api.outcome(data: data, response: response(200, type: type)) == .keepLast, "\(type)")
+        }
+        let bare = HTTPURLResponse(url: URL(string: "https://steuern.grekko.de/api/v1/widget")!, statusCode: 200,
+                                   httpVersion: nil, headerFields: [:])!
+        #expect(api.outcome(data: data, response: bare) == .keepLast)  // no Content-Type
+        for type in ["application/json; charset=utf-8", "Application/JSON"] {  // Rails adds the charset
+            guard case .faellig = api.outcome(data: data, response: response(200, type: type)) else {
+                Issue.record(Comment(rawValue: type))
+                continue
+            }
+        }
     }
 }
 

@@ -7,7 +7,7 @@ This iPhone app: the Steuern web UI in a Hotwire Native shell, plus the Fällig-
 _Avoid_: Steuern iOS (the repo and Project name), companion
 
 **Fällig-Widget**:
-The Home Screen widget showing what the Übersicht shows: the total due up to its „Fällig bis" date and the next Offene Buchungen with Fälligkeit and Betrag. Reads `/api/v1/widget` with its own tokens (`docs/spec/widget.md`).
+The Home Screen widget showing what the Übersicht shows: the total due up to its „Fällig bis" date and the next Offene Buchungen with Fälligkeit and Betrag. Reads `/api/v1/widget` with its own token (`docs/spec/widget.md`).
 _Avoid_: Übersicht-Widget, tax widget
 
 **Widget-Zugang**:

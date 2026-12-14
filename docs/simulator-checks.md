@@ -42,7 +42,10 @@ The stub takes the made-up widget token `stub`. Access doesn't guard `/api/v1/wi
    - An app that was never launched offers no widget sizes: launch it once first.
 3. Which state to check:
    - `STUB_WIDGET=down` when starting the stub shows FW-12.
+   - `STUB_WIDGET=html` (a 200 that is not `application/json`) shows FW-12 too.
+   - `STUB_WIDGET=access` (a 302 to the fake Access login) shows FW-7: „Widget-Zugang fehlt".
    - No Zugang shows FW-7.
+   - Start the stub with its port (`bin/stub-server <port>`) to restart it on the port the build was made for. The widget reloads when the app goes to the background (AB-16): launch the app, press Home.
 4. The stub moves the fixture's dates so that its first Buchung is overdue (FW-3), with an Erstattung among the next ones (FW-4).
 
 ## Checks
@@ -65,13 +68,23 @@ Run against the stub. Spec IDs: `docs/spec/browse.md` and `docs/spec/widget.md`.
 | AB-15, FW-8, FW-9, FW-11 | 🔑 on the Übersicht | As „The Widget-Zugang" above |
 | FW-1 to FW-6 | Small and medium widget | As `widget.md`; orange „überfällig", cyan Erstattung |
 | FW-7 | Widget without a Zugang (`xcrun simctl keychain "$udid" reset`); tap it with the app running, after `simctl terminate`, and on a fresh install | „Widget-Zugang fehlt"; each tap opens the Widget-Zugang sheet, on a cold start after any login. A fresh install offers no widget yet, so open `steuern-app://widget-zugang` with `xcrun simctl openurl` instead |
-| FW-13 | Not on the simulator | StandBy needs a charging iPhone on its side, which the simulator can't do. Check it on the iPhone: amounts redacted, labels and dates kept |
-| FW-12 | Stub restarted with `STUB_WIDGET=down` | Last answer, yellow „… · nicht aktualisiert" |
+| FW-7 (3xx) | Stub restarted with `STUB_WIDGET=access`; launch the app, press Home | „Widget-Zugang fehlt"; the stub's log shows one `GET /api/v1/widget` 302 and no request to 127.0.0.1 |
+| FW-13 | Not on the simulator | The simulator has no passcode lock. The Main Operator's device test, `widget.md`, "Device test": a locked iPhone shows the placeholder, not the figures |
+| FW-14 | With an answer cached, Home Screen › Edit › Add Widget › search „Steuern" | The gallery's widget shows the made-up sample („1.234,50 €", „3 offen"), not the cached answer |
+| FW-12 | Stub restarted with `STUB_WIDGET=down`, or `STUB_WIDGET=html` | Last answer, yellow „… · nicht aktualisiert" |
 | FW-2 wide | Stub with `STUB_WIDGET_PAYLOAD` holding six-digit Beträge | The date column stays in place; a wide Betrag shrinks |
 
 ## Last run
 
-2026-12-14, iPhone 17, iOS 27.0, `bin/stub-server`, after the QA fixes. QA ran AB-4, AB-7, FW-2 and FW-5 (medium) itself on 3c8024f, and they passed.
+2026-12-14 (later), iPhone 17, iOS 27.0, `bin/stub-server`, after the widget was aligned with the Blueprint's pattern (3xx, Content-Type, sample, Keychain group from Info.plist, data-protection entitlement). Passed:
+- FW-9 on a fresh install: the paste saved the token with the group read from Info.plist (both built Info.plists hold `G42DG8HWAK.de.grekko.steuern-ios.shared`), and the small widget then showed the stub's answer through the no-redirect session (FW-1, small);
+- FW-7 (3xx): `STUB_WIDGET=access` after launching the app and pressing Home (AB-16's reload): „Widget-Zugang fehlt". The stub's log shows one `GET /api/v1/widget` 302 and no request to the fake Access host;
+- FW-12 with `STUB_WIDGET=html` (a 200 that is not `application/json`): the earlier answer with the yellow „15:58 · nicht aktualisiert";
+- FW-14: with the stub's answer cached (2.150,50 €), the widget gallery showed the sample („1.234,50 €", „3 offen", „USt-VA 2030/01", nothing overdue).
+
+Not checked on the simulator: FW-13 (it has no passcode lock; the Main Operator's device test, `widget.md`), and the signed widget's entitlement (the Simulator build drops entitlements; the first device build checks it with `codesign -d --entitlements :- <the .appex>`).
+
+Earlier run, 2026-12-14, after the QA fixes. QA ran AB-4, AB-7, FW-2 and FW-5 (medium) itself on 3c8024f, and they passed.
 
 - **Passed:**
   - AB-1, from a fresh install with an empty keychain;
@@ -98,4 +111,4 @@ Run against the stub. Spec IDs: `docs/spec/browse.md` and `docs/spec/widget.md`.
 - **Not run on the simulator:**
   - AB-9: needs CSV files in the simulator's Files app;
   - AB-10: needs a link to another site;
-  - FW-13: StandBy, see the table.
+  - FW-13: a locked iPhone, see the table.

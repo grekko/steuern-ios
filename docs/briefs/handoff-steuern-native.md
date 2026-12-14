@@ -120,8 +120,8 @@ The modal rule covers every form: Neues Jahr, Jahr bearbeiten, Neue Buchung, Buc
 
 - **The web view:** the app's user agent and Steuern's own session cookie, kept for good (`cookies.signed.permanent`), plus Access's `CF_Authorization`. No `/native/*` writes, no device registration, no push payloads.
 - **The widget:** only `GET /api/v1/widget` with `Authorization: Bearer <widget_api.token>`. No CF-Access headers.
-  - 401 and 403 show „Widget-Zugang fehlt".
-  - A missing bypass shows „nicht aktualisiert" instead: Access may answer with a 302 to its login host, `URLSession` follows it, and `FaelligAPI.outcome` returns `.keepLast` because the host differs. The `curl` check in Done when catches a missing bypass.
+  - 401, 403 and any 3xx show „Widget-Zugang fehlt". The widget follows no redirect: a missing bypass makes Access answer with a 302 to its login host, which counts as 403 does.
+  - Only `application/json` counts as Steuern's answer.
 
 ## Work
 

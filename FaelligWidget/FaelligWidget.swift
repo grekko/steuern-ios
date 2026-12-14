@@ -32,6 +32,10 @@ struct FaelligEntry: TimelineEntry {
 struct FaelligProvider: TimelineProvider {
     static let cacheKey = "lastFaellig"
 
+    static var sampleEntry: FaelligEntry {
+        FaelligEntry(date: .now, state: .faellig(Faellig.sample(now: .now), stale: false))
+    }
+
     var api: FaelligAPI {
         #if DEBUG
         // Debug-only: the stub server's URL from the build setting STEUERN_BASE_URL. The log line is the Release
@@ -44,13 +48,14 @@ struct FaelligProvider: TimelineProvider {
         return FaelligAPI(base: URL(string: "https://steuern.grekko.de")!)
     }
 
-    func placeholder(in context: Context) -> FaelligEntry {
-        FaelligEntry(date: .now, state: .unreachable)
-    }
+    /// The placeholder is what a locked iPhone shows (the widget's `default-data-protection` entitlement), and the
+    /// gallery draws the same sample: a made-up answer that looks like the widget, never the cache, never an error
+    /// (spec FW-14).
+    func placeholder(in context: Context) -> FaelligEntry { Self.sampleEntry }
 
     func getSnapshot(in context: Context, completion: @escaping (FaelligEntry) -> Void) {
-        if context.isPreview, let last = Self.last() {
-            completion(FaelligEntry(date: .now, state: .faellig(last, stale: false)))
+        if context.isPreview {
+            completion(Self.sampleEntry)
             return
         }
         // WidgetKit's handler isn't marked Sendable, but may be called from any thread.
@@ -74,7 +79,7 @@ struct FaelligProvider: TimelineProvider {
         guard let request = api.request(WidgetZugangStore.read()) else {
             return FaelligEntry(date: now, state: .needsZugang)  // FW-7: no request without a Zugang
         }
-        let answer = try? await URLSession.shared.data(for: request)
+        let answer = try? await URLSession.shared.data(for: request, delegate: NoRedirects())  // FW-7: a 3xx is not followed
         switch api.outcome(data: answer?.0, response: answer?.1) {
         case .faellig(let faellig):
             UserDefaults.standard.set(answer?.0, forKey: Self.cacheKey)  // Steuern's own JSON, decoded again by last()

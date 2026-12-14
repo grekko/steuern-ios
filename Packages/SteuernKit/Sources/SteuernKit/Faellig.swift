@@ -27,6 +27,20 @@ public struct Faellig: Codable, Equatable, Sendable {
         return try decoder.decode(Faellig.self, from: data)
     }
 
+    /// A made-up answer for the placeholder and the widget gallery (FW-14), never the cache: a locked iPhone shows the
+    /// placeholder (`default-data-protection`), so it holds no real figure. Dates run from `now`, so nothing is overdue.
+    public static func sample(now: Date, in zone: TimeZone = .current) -> Faellig {
+        func day(_ offset: Int) -> String {
+            dayString(calendar(zone).date(byAdding: .day, value: offset, to: now)!, in: zone)
+        }
+        return Faellig(
+            generatedAt: now, bis: day(90), summe: "1234.5", anzahl: 3, ohneBetrag: 0,
+            naechste: [
+                Buchung(id: 1, art: "ust_va", artLabel: "USt-VA", zeitraum: "2030/01", faelligkeit: day(10), betrag: "500.0"),
+                Buchung(id: 2, art: "ust_va", artLabel: "USt-VA", zeitraum: "2030/02", faelligkeit: day(40), betrag: "300.0"),
+                Buchung(id: 3, art: "ust_va", artLabel: "USt-VA", zeitraum: "2030/03", faelligkeit: day(70), betrag: "434.5")])
+    }
+
     /// How a Betrag is coloured (FW-4): an Erstattung cyan with its „−", everything else plain. Never green or red.
     public enum Tone: Sendable { case plain, erstattung }
 

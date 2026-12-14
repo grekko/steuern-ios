@@ -5,6 +5,7 @@ __doc__ = """Call mobile-mcp tools from the shell, in order, in one server proce
 
     MCP_DEVICE=<udid> python3 mcp.py TOOL '{"arg": 1}' [TOOL '{"arg": 2}' ...]
     MCP_DEVICE=<udid> python3 mcp.py tap '{"label": "Save"}' [...]
+    (an empty text field: tap '{"field": "<placeholder>"}')
     python3 mcp.py --self-test
 
 Prints each tool's text result. `device` defaults to $MCP_DEVICE (a simulator or iPhone UDID). $MCP_SERVER overrides
@@ -13,8 +14,12 @@ version whenever it suits this App: each mobilecli version runs in its own folde
 (`MOBILECLI_HOME=~/.mobilecli-<version>`, which this script sets for the server and mobilecli unless the caller already
 did), so Apps on other versions don't cut off your calls (G-SIM-8).
 Tap by name: `tap` (this script's own, mixes with the tools) lists the screen and taps the one element whose text,
-label, name or identifier (not `value`) equals `label` exactly; matches nested in one another count as one, the innermost. No match,
-or several apart: it taps nothing, prints what is there and exits 1. A screen may still be loading or sliding in, so it
+label, name or identifier equals `label` exactly. Matches nested in one another count as one, the innermost. When a
+heading or text shares its name with one control (Button, Link, Cell, text field, Switch; also one around the
+same-named text), the control is tapped. An empty text field has only a placeholder, which mobile-mcp lists as its
+`value`: tap it with `tap '{"field": "Email"}'`, which matches only a TextField, SecureTextField or SearchField whose
+`value` equals it (a filled field shows its text there: tap it by label or identifier). `label` never matches `value`.
+No match, or several apart: it taps nothing, prints what is there and exits 1. A screen may still be loading or sliding in, so it
 lists until the match sits at the same spot twice in a row, for up to 10 s ($MCP_TIMEOUT if lower); a match still
 moving then isn't tapped (exit 1). Check-docs name elements this way: recorded
 positions go stale with every layout change.
@@ -50,6 +55,8 @@ import json, os, queue, shlex, signal, subprocess, sys, tempfile, threading, tim
 WARM_UP = "mobile_list_elements_on_screen"
 CLICK = "mobile_click_on_screen_at_coordinates"
 NAMES = ("text", "label", "name", "identifier")  # what `tap` matches
+FIELDS = ("TextField", "SecureTextField", "SearchField")
+CONTROLS = ("Button", "Link", "Cell", *FIELDS, "Switch")  # `tap` prefers these
 SETTLE = 10  # how long `tap` waits for its element to appear and come to rest
 INSTALL_TIMEOUT = 60  # a first install took 25-45 s on an idle Mac
 DAEMON_HOME = os.path.expanduser("~/.mobilecli-" + MOBILECLI.split("@")[1])  # one mobilecli daemon per version (G-SIM-8)
@@ -232,8 +239,8 @@ def self_test():
         assert r.returncode == 4 and f"xcrun simctl launch {dev}" in r.stderr and read("mobilecli"), r
         r = run(click, "{}", FAKE_PORT="4,1", FAKE_WARMUP_FAILS="2")  # up after the install, but on a shared port
         assert r.returncode == 1 and "Terminate your own agent" in r.stderr and "won't start" not in r.stderr, r
-        def element(ref, x, y, w, h, **names):
-            return {"ref": ref, "type": "x.Button", "coordinates": {"x": x, "y": y, "width": w, "height": h}, **names}
+        def element(ref, x, y, w, h, kind="x.Button", **names):
+            return {"ref": ref, "type": kind, "coordinates": {"x": x, "y": y, "width": w, "height": h}, **names}
 
         screen = json.dumps([element("@e1", 0, 0, 300, 100, identifier="Save"), element("@e2", 10, 10, 40, 20, label="Save"),
                              element("@e3", 0, 200, 40, 20, text="Delete"), element("@e4", 0, 300, 40, 20, name="Delete"),
@@ -255,6 +262,30 @@ def self_test():
             r = run("tap", json.dumps({"label": label}), "ok", "{}", FAKE_ELEMENTS=screen, MCP_TIMEOUT="2")
             assert r.returncode == 1 and says in r.stderr and "Delete" in r.stderr, r
             assert set(read("tools")) == {WARM_UP}, r  # no click, no further tool
+        def tapped(label, *els, by="label"):  # els: elements of one listing, or whole listings (lists) in turn
+            listings = els if isinstance(els[0], list) else [list(els)]
+            r = run("tap", json.dumps({by: label}), FAKE_ELEMENTS="\n".join(json.dumps(l) for l in listings), MCP_TIMEOUT="2")
+            return r, r.returncode == 0
+
+        r, ok = tapped("Sign in", element("@e1", 0, 0, 50, 20, "x.StaticText", label="Sign in"), element("@e2", 0, 200, 50, 20, label="Sign in"))
+        assert ok and '"ref": "@e2"' in r.stdout, r  # a heading shares the button's name
+        for name, kind in (("Email", "TextField"), ("Password", "SecureTextField")):
+            r, ok = tapped(name, element("@e1", 0, 0, 50, 20, kind, value=name), by="field")
+            assert ok and '"ref": "@e1"' in r.stdout, r  # an empty field, by its placeholder
+            r, ok = tapped(name, element("@e1", 0, 0, 50, 20, kind, value=name))
+            assert not ok and "no element" in r.stderr and f'"value": "{name}"' in r.stderr, r  # `label` never matches `value`
+        r, ok = tapped("Email", element("@e1", 0, 0, 50, 20, "StaticText", value="Email"), by="field")
+        assert not ok and "no element" in r.stderr, r  # `field` matches fields only
+        r, ok = tapped("Save", element("@e1", 0, 0, 50, 20, label="Save"), element("@e2", 0, 200, 50, 20, label="Save"))
+        assert not ok and "2 elements" in r.stderr, r  # two controls still refuse
+        r, ok = tapped("Sign in", element("@e1", 0, 0, 90, 40, text="Sign in"), element("@e1", 0, 0, 50, 20, "x.StaticText", label="Sign in"),
+                       element("@e2", 0, 200, 50, 20, label="Sign in"))
+        assert not ok and "2 elements" in r.stderr, r  # a Button around its own text is still one control
+        wifi = element("@e1", 0, 0, 50, 20, "SearchField", value="Wi-Fi")
+        r, ok = tapped("Wi-Fi", [wifi], [wifi], [wifi], [wifi, element("@e2", 0, 100, 90, 40, "Cell", label="Wi-Fi")])
+        assert ok and '"ref": "@e2"' in r.stdout and read("tools") == [WARM_UP] * 5 + [CLICK], r  # typed text is not a name: wait
+        r, ok = tapped("Name", element("@e1", 0, 0, 50, 20, "TextField", value="Name"), element("@e2", 0, 200, 50, 20, "TextField", value="Name"), by="field")
+        assert not ok and "2 elements" in r.stderr and r.stderr.count('"value": "Name"') == 2, r  # the listing shows placeholders
         r = run("tap", '{"label": "Save"}', FAKE_ELEMENTS=screen, FAKE_PORT="0,0,1")  # shared by the time of the click
         assert r.returncode == 1 and read("tools") == [WARM_UP, WARM_UP], r
         r = run("ok", "{}", "tap", '{"name": "Save"}')
@@ -370,8 +401,9 @@ def main():
             sys.exit(f"mcp.py: argument {n} ({tool}) is not JSON: {e}. Nothing was run.")
         if not isinstance(args, dict):
             sys.exit(f"mcp.py: argument {n} ({tool}) must be a JSON object, like '{{}}'. Nothing was run.")
-        if tool == "tap" and not (list(args) == ["label"] and isinstance(args["label"], str) and args["label"]):
-            sys.exit(f"""mcp.py: argument {n} (tap) takes '{{"label": "…"}}'. Nothing was run.""")
+        if tool == "tap" and not (len(args) == 1 and list(args)[0] in ("label", "field")
+                                  and isinstance(list(args.values())[0], str) and list(args.values())[0]):
+            sys.exit(f"""mcp.py: argument {n} (tap) takes '{{"label": "…"}}' or '{{"field": "<placeholder>"}}'. Nothing was run.""")
         calls.append((tool, args))
     simulator = os.environ.get("SIMULATOR_BIN") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "simulator")
     guard = True  # until `port` says this is no simulator
@@ -615,8 +647,8 @@ def main():
                     f"only for a tool that is slow by nature.")
         return result
 
-    def tap(label):
-        """Taps the element of that name; returns whether the click failed."""
+    def tap(by, label):
+        """Taps the element of that name (`by` is "label", or "field" for an empty text field's placeholder); returns whether the click failed."""
         def spot(e):
             c = e["coordinates"]
             return c["x"] + c["width"] / 2, c["y"] + c["height"] / 2
@@ -625,13 +657,25 @@ def main():
             c = e["coordinates"]
             return 0 <= point[0] - c["x"] <= c["width"] and 0 <= point[1] - c["y"] <= c["height"]
 
+        def kind(e):
+            return str(e.get("type")).rsplit(".", 1)[-1]
+
+        def keys(e):  # what the listing shows: a field's `value` too, so the caller sees what to pass as `field`
+            return NAMES + ("value",) if kind(e) in FIELDS else NAMES
+
         def matches(elements):
+            def named(e):
+                return label == e.get("value") if by == "field" else label in [e.get(k) for k in NAMES]
+
+            every = sorted((e for e in elements if named(e) and (by == "label" or kind(e) in FIELDS)),
+                           key=lambda e: e["coordinates"]["width"] * e["coordinates"]["height"])
             found = []  # smallest first: an element around one already found is the same control
-            for e in sorted((e for e in elements if label in [e.get(k) for k in NAMES]),
-                            key=lambda e: e["coordinates"]["width"] * e["coordinates"]["height"]):
+            for e in every:
                 if not any(holds(e, spot(f)) for f in found):
                     found.append(e)
-            return found
+            # a heading may share its button's name; a control holding the match makes it one too
+            controls = [f for f in found if any(kind(m) in CONTROLS and holds(m, spot(f)) for m in every)]
+            return controls if len(found) > 1 and len(controls) == 1 else found
 
         deadline, last = until(min(limit, SETTLE)), None
         while True:
@@ -652,8 +696,8 @@ def main():
             last = now
             time.sleep(0.5)
         if len(found) != 1:
-            there = [f"  {e['type']} {json.dumps({k: e[k] for k in NAMES if e.get(k)}, ensure_ascii=False)} at "
-                     f"{spot(e)[0]:g},{spot(e)[1]:g}" for e in found or elements if any(e.get(k) for k in NAMES)]
+            there = [f"  {e['type']} {json.dumps({k: e[k] for k in keys(e) if e.get(k)}, ensure_ascii=False)} at "
+                     f"{spot(e)[0]:g},{spot(e)[1]:g}" for e in found or elements if any(e.get(k) for k in keys(e))]
             head = f"{len(found)} elements apart have" if found else "no element has"
             stop(1, f"mcp.py: tap {label!r}: {head} that name: tapped nothing, ran no further tool. "
                     f"{'They are' if found else 'On screen'}:", *there or ["  (no named elements)"])
@@ -675,7 +719,7 @@ def main():
 
     failed = False
     for tool, args in calls:
-        failed |= tap(args["label"]) if tool == "tap" else run_tool(tool, args)
+        failed |= tap(*args.popitem()) if tool == "tap" else run_tool(tool, args)
 
     shutdown()
     sys.exit(1 if failed else 0)
