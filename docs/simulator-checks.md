@@ -6,7 +6,7 @@ How to run and check the App on a simulator. Logic in `Packages/SteuernKit` is c
 
 1. **Simulator:** only through `bin/simulator`.
    - `udid=$(bin/simulator create "iPhone 17")`, then `bin/simulator boot "$udid"`, with a Bash timeout of 600000 ms (AGENTS.md, Simulators).
-   - `bin/simulator down` before `cc done`.
+   - `bin/simulator down` once you are done.
 2. **Stub server:** `bin/stub-server`, started with `run_in_background` and stopped with TaskStop.
    - It plays steuern.grekko.de with Turbo, Cloudflare Access on 127.0.0.1 and Steuern's own login (any password but „falsch").
    - Give it no port. It binds a free one and prints it on its first line (`Stub Steuern on http://localhost:<port> …`).
@@ -60,6 +60,7 @@ Run against the stub. Spec IDs: `docs/spec/browse.md` and `docs/spec/widget.md`.
 | AB-7 | Finanzamt › „Gebucht" | Same page, „Als gebucht markiert." |
 | AB-8 | „Bearbeiten" › „Löschen" | Native alert „Wirklich löschen?" |
 | AB-11 | Open `/kaputt` through a link (or stop the stub) | „Keine Verbindung", „Erneut versuchen" reloads |
+| AB-12 | On the Übersicht, `bin/mcp.py mobile_swipe_on_screen` with direction `down` | The page reloads: one more `GET /` in the stub's log |
 | AB-13 | Any page | No web nav links; „Abmelden" at the bottom |
 | AB-15, FW-8 to FW-11 | 🔑 on the Übersicht | As „The Widget-Zugang" above |
 | FW-1 to FW-6 | Small and medium widget | As `widget.md`; orange „überfällig", cyan Erstattung |
@@ -84,9 +85,9 @@ Run against the stub. Spec IDs: `docs/spec/browse.md` and `docs/spec/widget.md`.
   - FW-1, small;
   - FW-2, medium, also with wide Beträge;
   - FW-3, FW-4, FW-5, FW-6 and FW-12;
+  - AB-12, on 2026-12-14 afternoon: a drag down on the Übersicht reloaded it, with one more `GET /` in the stub's log;
   - FW-7, cold, warm and on a fresh install.
 - **Not run on the simulator:**
   - AB-9: needs CSV files in the simulator's Files app;
   - AB-10: needs a link to another site;
-  - AB-12: needs an expired Access session;
   - FW-13: StandBy, see the table.

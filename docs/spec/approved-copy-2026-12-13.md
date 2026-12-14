@@ -31,3 +31,9 @@ Part of `docs/spec/README.md`. Approved with the Specification on 2026-12-13. Ge
 | Widget | `widget.zugang_fehlt` | Widget-Zugang fehlt |
 | Widget | `widget.zugang_einrichten` | In der App einrichten |
 | Widget | `widget.nicht_erreichbar` | Steuern nicht erreichbar |
+
+Approved later, on 2026-12-14:
+
+| Where | Key | Text |
+|---|---|---|
+| Widget-Zugang sheet, when the paste was right but the Keychain refused to save it; nothing is saved and the clipboard stays | `widgetzugang.keychain` | Nicht gespeichert, der Schlüsselbund hat abgelehnt. Bitte noch einmal einsetzen. |

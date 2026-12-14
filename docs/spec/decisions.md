@@ -43,3 +43,5 @@ Specification approved by the Main Operator on 2026-12-13 as written, with its d
 4. **The small widget gives the first Buchung's date its own line** (2026-12-13, FW-1, FW-3). On the simulator, the single line „USt-VA 2029/11 · überfällig" was cut to „… · übe…". „überfällig" is the second signal next to the orange (AGENTS.md, Colour), so it may never be cut. The small widget had room for a fifth line, so the label may still be cut and the date line never is.
 
 The Main Operator approved the Implementation with corrections 1–4 on 2026-12-14.
+
+The Main Operator approved the new string `widgetzugang.keychain` as written on 2026-12-14 („Nicht gespeichert, der Schlüsselbund hat abgelehnt. Bitte noch einmal einsetzen."); it is in `approved-copy-2026-12-13.md`.

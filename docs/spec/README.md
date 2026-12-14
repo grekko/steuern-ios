@@ -132,8 +132,4 @@ All five are defaulted to their recommendation in `decisions.md`, "Open question
 
 ## Copy awaiting approval
 
-Approved copy: `approved-copy-2026-12-13.md`. One new string waits for the Main Operator:
-
-| Key | Text | Where |
-|---|---|---|
-| `widgetzugang.keychain` | Nicht gespeichert, der Schlüsselbund hat abgelehnt. Bitte noch einmal einsetzen. | Widget-Zugang sheet, when the paste was right but the Keychain refused to save it (QA review of 3c8024f). Nothing is saved, and the clipboard stays. |
+None. Approved copy: `approved-copy-2026-12-13.md`.
