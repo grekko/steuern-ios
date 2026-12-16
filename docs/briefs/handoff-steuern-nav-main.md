@@ -9,7 +9,9 @@ Today Steuern's layout leaves the whole `header.topbar` out in the native varian
 ## What to change
 
 1. The top navigation's `<nav>` gets the class `main`: `nav.main`. Its direct `a` children are the top pages (today Übersicht `/`, Jahre `/jahre`, Finanzamt `/finanzamt`, via `nav_link`). Keep them direct children: the app reads `nav.main > a`, title from `textContent`, path from `href`.
-2. In the native variant (`request.variant.native?`), render that `nav.main` too on every signed-in page, but hidden (the `hidden` attribute, or CSS). Keep it in the DOM. Keep it out of the page when signed out, as today.
+2. In the native variant (`request.variant.native?`), render that `nav.main` too on every signed-in page, but hidden. Keep it in the DOM. Keep it out of the page when signed out, as today.
+   - The `hidden` attribute loses to any author `display:` rule, and `.topbar nav { display: flex; }` is one. Keep the native `nav.main` outside `.topbar`, or hide it with a rule that beats every `display:` on it.
+   - Check it on a page with the app's user agent: a Rails test sees the markup, not whether it shows.
 3. Leave the rest of the native variant as it is: no `header.topbar`, the „Abmelden" button at the end of `<main>`, the title without " · Steuern".
 
 The app reads the nav and nothing else: no new endpoint, no path configuration change. A link in `nav.main` that should not be a tab does not belong there; one that goes elsewhere (another host) is ignored.
