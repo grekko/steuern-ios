@@ -30,15 +30,19 @@ public struct Faellig: Codable, Equatable, Sendable {
     /// A made-up answer for the placeholder and the widget gallery (FW-14), never the cache: a locked iPhone shows the
     /// placeholder (`default-data-protection`), so it holds no real figure. Dates run from `now`, so nothing is overdue.
     public static func sample(now: Date, in zone: TimeZone = .current) -> Faellig {
-        func day(_ offset: Int) -> String {
-            dayString(calendar(zone).date(byAdding: .day, value: offset, to: now)!, in: zone)
+        let cal = calendar(zone)
+        /// A row due `offset` days from `now`; its Zeitraum is the month before, as „YYYY/MM".
+        func buchung(_ id: Int, _ offset: Int, _ betrag: String) -> Buchung {
+            let due = cal.date(byAdding: .day, value: offset, to: now)!
+            let c = cal.dateComponents([.year, .month], from: cal.date(byAdding: .month, value: -1, to: due)!)
+            return Buchung(
+                id: id, art: "ust_va", artLabel: "USt-VA", zeitraum: String(format: "%04d/%02d", c.year!, c.month!),
+                faelligkeit: dayString(due, in: zone), betrag: betrag)
         }
         return Faellig(
-            generatedAt: now, bis: day(90), summe: "1234.5", anzahl: 3, ohneBetrag: 0,
-            naechste: [
-                Buchung(id: 1, art: "ust_va", artLabel: "USt-VA", zeitraum: "2030/01", faelligkeit: day(10), betrag: "500.0"),
-                Buchung(id: 2, art: "ust_va", artLabel: "USt-VA", zeitraum: "2030/02", faelligkeit: day(40), betrag: "300.0"),
-                Buchung(id: 3, art: "ust_va", artLabel: "USt-VA", zeitraum: "2030/03", faelligkeit: day(70), betrag: "434.5")])
+            generatedAt: now, bis: dayString(cal.date(byAdding: .day, value: 90, to: now)!, in: zone),
+            summe: "1234.5", anzahl: 3, ohneBetrag: 0,
+            naechste: [buchung(1, 10, "500.0"), buchung(2, 40, "300.0"), buchung(3, 70, "434.5")])
     }
 
     /// How a Betrag is coloured (FW-4): an Erstattung cyan with its „−", everything else plain. Never green or red.

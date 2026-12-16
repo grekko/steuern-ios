@@ -125,6 +125,17 @@ struct FaelligTests {
         }
     }
 
+    /// The sample's Zeitraum is the month before its Fälligkeit, also across a year change in either direction.
+    @Test func sampleZeitraumFitsItsFaelligkeit() {
+        func pairs(_ now: Date) -> [String] {
+            Faellig.sample(now: now, in: berlin).naechste.map { "\($0.zeitraum!) · \($0.faelligkeit!)" }
+        }
+        #expect(pairs(day("2026-12-16")) == [
+            "2026/11 · 2026-12-26", "2026/12 · 2027-01-25", "2027/01 · 2027-02-24"])
+        #expect(pairs(day("2027-01-03")) == [
+            "2026/12 · 2027-01-13", "2027/01 · 2027-02-12", "2027/02 · 2027-03-14"])
+    }
+
     /// FW-2: "+1 weitere" beyond the rows shown.
     @Test func footer() {
         #expect(faellig.footer(shown: 3) == "+1 weitere · 1 ohne Betrag")
