@@ -56,5 +56,5 @@ The Main Operator decided on 2026-12-14 that the Fällig-Widget no longer sends 
   - FW-10, the token-only paste next to a kept service token, is dropped.
   - FW-11 refuses anything else.
 - The app deletes the two old `cf-access-client-*` Keychain accounts at every launch.
-- `widgetzugang.hint` and `widgetzugang.ungueltig` change, and wait in `README.md`, "Copy awaiting approval".
+- `widgetzugang.hint` and `widgetzugang.ungueltig` change; the Main Operator approved the new texts on 2026-12-14 (`approved-copy-2026-12-13.md`).
 - The setup no longer has a Cloudflare step for the iPhone. The `steuern iphone-widget` service token is no longer needed.

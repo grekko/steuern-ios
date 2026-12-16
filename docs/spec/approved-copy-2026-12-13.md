@@ -12,11 +12,9 @@ Part of `docs/spec/README.md`. Approved with the Specification on 2026-12-13. Ge
 | Offline screen | `error.retry` | Erneut versuchen |
 | Übersicht bar button (VoiceOver) | `widgetzugang.button` | Widget-Zugang |
 | Widget-Zugang sheet | `widgetzugang.title` | Widget-Zugang |
-| Widget-Zugang sheet | `widgetzugang.hint` | Kopiere auf dem Mac den Widget-Token, beim ersten Mal mit Client ID und Client Secret, und setze ihn hier ein. |
 | Widget-Zugang sheet | `widgetzugang.stand.da` | Zugang ist gespeichert. |
 | Widget-Zugang sheet | `widgetzugang.stand.fehlt` | Noch kein Zugang gespeichert. |
 | Widget-Zugang sheet | `widgetzugang.gespeichert` | Gespeichert. |
-| Widget-Zugang sheet | `widgetzugang.ungueltig` | Erwartet: eine Zeile oder drei Zeilen. Nichts gespeichert. |
 | Widget-Zugang sheet | `widgetzugang.fertig` | Fertig |
 | Widget gallery | `widget.name` | Fällig |
 | Widget gallery | `widget.beschreibung` | Was beim Finanzamt als Nächstes fällig ist. |
@@ -37,3 +35,7 @@ Approved later, on 2026-12-14:
 | Where | Key | Text |
 |---|---|---|
 | Widget-Zugang sheet, when the paste was right but the Keychain refused to save it; nothing is saved and the clipboard stays | `widgetzugang.keychain` | Nicht gespeichert, der Schlüsselbund hat abgelehnt. Bitte noch einmal einsetzen. |
+| Widget-Zugang sheet, the sheet's hint | `widgetzugang.hint` | Kopiere auf dem Mac den Widget-Token und setze ihn hier ein. |
+| Widget-Zugang sheet, when the paste is not one non-empty line; nothing is saved | `widgetzugang.ungueltig` | Erwartet: eine Zeile, der Widget-Token. Nichts gespeichert. |
+
+ADR 0002 changed `widgetzugang.hint` and `widgetzugang.ungueltig`; the Main Operator approved the new texts on 2026-12-14.

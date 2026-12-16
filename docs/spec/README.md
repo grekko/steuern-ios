@@ -11,7 +11,7 @@ The Specification Stage of the `ios-app-pipeline` Blueprint, as the `rails-compa
 
 Companion files:
 - `decisions.md`: specification decisions and the open questions defaulted to their recommendation.
-- `approved-copy-2026-12-13.md`: the native strings approved with the Specification.
+- `approved-copy-2026-12-13.md`: the native strings approved with the Specification and later.
 - `payloads/widget.json`: a made-up `/api/v1/widget` answer for Kit tests and `bin/stub-server`.
 
 A spec nearing 50 KB (`bin/md-size` warns at 48 KB) splits at its headings into parts flat beside it.
@@ -140,14 +140,3 @@ The modal rule covers every form: Neues Jahr, Jahr bearbeiten, Neue Buchung, Buc
 ## Open questions
 
 All five are defaulted to their recommendation in `decisions.md`, "Open questions".
-
-## Copy awaiting approval
-
-Approved copy: `approved-copy-2026-12-13.md`. ADR 0002 changes two approved strings, because the paste is now one line. The Main Operator approves them at the merge:
-
-| Key | Approved text | New text |
-|---|---|---|
-| `widgetzugang.hint` | Kopiere auf dem Mac den Widget-Token, beim ersten Mal mit Client ID und Client Secret, und setze ihn hier ein. | Kopiere auf dem Mac den Widget-Token und setze ihn hier ein. |
-| `widgetzugang.ungueltig` | Erwartet: eine Zeile oder drei Zeilen. Nichts gespeichert. | Erwartet: eine Zeile, der Widget-Token. Nichts gespeichert. |
-
-Every other string, including `widgetzugang.keychain`, still fits as approved.
