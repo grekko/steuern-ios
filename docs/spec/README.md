@@ -11,7 +11,7 @@ The Specification Stage of the `ios-app-pipeline` Blueprint, as the `rails-compa
 
 Companion files:
 - `decisions.md`: specification decisions and the open questions defaulted to their recommendation.
-- `approved-copy-2026-12-13.md`: the native strings approved with the Specification.
+- `approved-copy-2026-12-13.md`: the native strings approved with the Specification and later.
 - `payloads/widget.json`: a made-up `/api/v1/widget` answer for Kit tests and `bin/stub-server`.
 
 A spec nearing 50 KB (`bin/md-size` warns at 48 KB) splits at its headings into parts flat beside it.
@@ -140,7 +140,3 @@ The modal rule covers every form: Neues Jahr, Jahr bearbeiten, Neue Buchung, Buc
 ## Open questions
 
 All five are defaulted to their recommendation in `decisions.md`, "Open questions".
-
-## Copy awaiting approval
-
-None. The approved copy, including the two Widget-Zugang strings ADR 0002 changed, is in `approved-copy-2026-12-13.md`.

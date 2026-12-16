@@ -35,7 +35,7 @@ Approved later, on 2026-12-14:
 | Where | Key | Text |
 |---|---|---|
 | Widget-Zugang sheet, when the paste was right but the Keychain refused to save it; nothing is saved and the clipboard stays | `widgetzugang.keychain` | Nicht gespeichert, der Schlüsselbund hat abgelehnt. Bitte noch einmal einsetzen. |
-| Widget-Zugang sheet, the sheet's hint (one line: the token, no Client ID or Secret) | `widgetzugang.hint` | Kopiere auf dem Mac den Widget-Token und setze ihn hier ein. |
-| Widget-Zugang sheet, when the paste is not one line | `widgetzugang.ungueltig` | Erwartet: eine Zeile, der Widget-Token. Nichts gespeichert. |
+| Widget-Zugang sheet, the sheet's hint | `widgetzugang.hint` | Kopiere auf dem Mac den Widget-Token und setze ihn hier ein. |
+| Widget-Zugang sheet, when the paste is not one non-empty line; nothing is saved | `widgetzugang.ungueltig` | Erwartet: eine Zeile, der Widget-Token. Nichts gespeichert. |
 
 ADR 0002 changed `widgetzugang.hint` and `widgetzugang.ungueltig`; the Main Operator approved the new texts on 2026-12-14.
