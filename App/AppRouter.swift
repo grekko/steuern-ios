@@ -18,8 +18,9 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     private var submitting: Visitable?
     /// A signed-in page rendered in this tab bar: the other tabs preload (AB-3); reset with every new tab bar.
     private var signedIn = false
-    /// The tab preloading in the background; the next one starts once its page has rendered or failed (ADR 0003).
-    private var preloading: SteuernTab?
+    /// The path of the tab preloading in the background; the next one starts once its page has rendered or failed
+    /// (ADR 0003). A path, since a renamed tab is still the same tab.
+    private var preloading: String?
     private var pathConfigurationReloaded = false
     /// A widget tap that arrived during the Access login: opened once a signed-in page has rendered.
     private var pendingUebersicht = false
@@ -63,14 +64,15 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     /// Starts the next tab without a page in the background, one at a time, once a signed-in page has rendered.
     private func preloadNext() {
         guard let tabBar, signedIn else { return }
-        if let tab = preloading, tabBar.navigator(tab) != nil { return }  // still loading, and still a tab
-        preloading = tabBar.steuernTabs.first { !tabBar.isLoaded($0) }
-        preloading.map(tabBar.start)
+        if let path = preloading, tabBar.navigators[path] != nil { return }  // still loading, and still a tab
+        let next = tabBar.steuernTabs.first { !tabBar.isLoaded($0) }
+        preloading = next?.path
+        next.map(tabBar.start)
     }
 
     /// A page of `tab` rendered or failed: a preload there is done.
     private func settled(_ tab: SteuernTab?) {
-        if let tab, tab == preloading { preloading = nil }
+        if let tab, tab.path == preloading { preloading = nil }
         preloadNext()
     }
 
@@ -118,7 +120,7 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
         guard let tabBar else { return }
         let tab = tabBar.tab(holding: page)
         guard SteuernTab.isSignedInPage(landed, base: AppConfig.base) else {
-            if tab == preloading { preloading = nil }  // the login page: the next tab would meet it too
+            if let tab, tab.path == preloading { preloading = nil }  // the login page: the next tab would meet it too
             return
         }
         if !pathConfigurationReloaded {
