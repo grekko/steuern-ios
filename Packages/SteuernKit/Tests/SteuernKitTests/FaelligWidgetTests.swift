@@ -246,42 +246,80 @@ struct WidgetZugangTests {
     }
 }
 
-@Suite("Tabs: which links switch tabs (AB-3, AB-4)")
+@Suite("Tabs: read from the page, and which links switch tabs (AB-3, AB-4, ADR 0003)")
 struct SteuernTabTests {
     let base = URL(string: "https://steuern.grekko.de")!
+    let tabs = [SteuernTab(path: "/", title: "Übersicht"), SteuernTab(path: "/jahre", title: "Jahre"),
+                SteuernTab(path: "/finanzamt", title: "Finanzamt")]
+    var uebersicht: SteuernTab { tabs[0] }
+    var jahre: SteuernTab { tabs[1] }
+    var finanzamt: SteuernTab { tabs[2] }
 
     @Test func tabRoots() {
-        #expect(SteuernTab.root(of: URL(string: "https://steuern.grekko.de/")!, base: base) == .uebersicht)
-        #expect(SteuernTab.root(of: URL(string: "https://steuern.grekko.de")!, base: base) == .uebersicht)
-        #expect(SteuernTab.root(of: URL(string: "https://steuern.grekko.de/jahre")!, base: base) == .jahre)
-        #expect(SteuernTab.root(of: URL(string: "https://steuern.grekko.de/finanzamt?x=1")!, base: base) == .finanzamt)
-        #expect(SteuernTab.root(of: URL(string: "https://steuern.grekko.de/finanzamt/new")!, base: base) == nil)
-        #expect(SteuernTab.root(of: URL(string: "https://example.com/jahre")!, base: base) == nil)
+        #expect(tabs.root(of: URL(string: "https://steuern.grekko.de/")!, base: base) == uebersicht)
+        #expect(tabs.root(of: URL(string: "https://steuern.grekko.de")!, base: base) == uebersicht)
+        #expect(tabs.root(of: URL(string: "https://steuern.grekko.de/jahre")!, base: base) == jahre)
+        #expect(tabs.root(of: URL(string: "https://steuern.grekko.de/finanzamt?x=1")!, base: base) == finanzamt)
+        #expect(tabs.root(of: URL(string: "https://steuern.grekko.de/finanzamt/new")!, base: base) == nil)
+        #expect(tabs.root(of: URL(string: "https://example.com/jahre")!, base: base) == nil)
     }
 
     @Test func url() {
-        #expect(SteuernTab.jahre.url(base: base).absoluteString == "https://steuern.grekko.de/jahre")
-        #expect(SteuernTab.uebersicht.url(base: base).absoluteString == "https://steuern.grekko.de/")
+        #expect(jahre.url(base: base).absoluteString == "https://steuern.grekko.de/jahre")
+        #expect(uebersicht.url(base: base).absoluteString == "https://steuern.grekko.de/")
     }
 
     /// A link to a tab's own page shows that tab at its root: from another tab, from a sheet or a pushed page of the
     /// same tab, and from the login page (AB-4). Only a reload of the root page on screen stays (pull to refresh).
     @Test func switching() {
-        let finanzamt = URL(string: "https://steuern.grekko.de/finanzamt")!
+        let finanzamtURL = URL(string: "https://steuern.grekko.de/finanzamt")!
         let root = URL(string: "https://steuern.grekko.de/")!
-        #expect(SteuernTab.switchTarget(for: finanzamt, from: .uebersicht, shown: root, base: base) == .finanzamt)
-        #expect(SteuernTab.switchTarget(for: finanzamt, from: .finanzamt, shown: finanzamt, base: base) == nil)
+        #expect(tabs.switchTarget(for: finanzamtURL, from: uebersicht, shown: root, base: base) == finanzamt)
+        #expect(tabs.switchTarget(for: finanzamtURL, from: finanzamt, shown: finanzamtURL, base: base) == nil)
         // the import sheet over Jahre, or a pushed page: nothing is the single page shown
-        #expect(SteuernTab.switchTarget(for: URL(string: "https://steuern.grekko.de/jahre")!, from: .jahre, shown: nil, base: base) == .jahre)
+        #expect(tabs.switchTarget(for: URL(string: "https://steuern.grekko.de/jahre")!, from: jahre, shown: nil, base: base) == jahre)
         // after Steuern's login, the redirect to the Übersicht replaces the login page
-        #expect(SteuernTab.switchTarget(for: root, from: .uebersicht, shown: URL(string: "https://steuern.grekko.de/session/new")!, base: base) == .uebersicht)
-        #expect(SteuernTab.switchTarget(for: URL(string: "https://steuern.grekko.de/jahre/2030/edit")!, from: .uebersicht, shown: root, base: base) == nil)
+        #expect(tabs.switchTarget(for: root, from: uebersicht, shown: URL(string: "https://steuern.grekko.de/session/new")!, base: base) == uebersicht)
+        #expect(tabs.switchTarget(for: URL(string: "https://steuern.grekko.de/jahre/2030/edit")!, from: uebersicht, shown: root, base: base) == nil)
     }
 
     @Test func signedInPage() {
         #expect(SteuernTab.isSignedInPage(URL(string: "https://steuern.grekko.de/jahre")!, base: base))
         #expect(!SteuernTab.isSignedInPage(URL(string: "https://steuern.grekko.de/session/new")!, base: base))
         #expect(!SteuernTab.isSignedInPage(URL(string: "https://grekko.cloudflareaccess.com/")!, base: base))
+    }
+
+    /// The page script's `nav.main > a` links, in the page's order: one tab per path, the web's text as the title.
+    @Test func readFromThePage() {
+        let message: [String: Any] = ["tabs": [
+            ["title": " Übersicht\n", "href": "https://steuern.grekko.de/"],
+            ["title": "Jahre", "href": "https://steuern.grekko.de/jahre?year=2030"],
+            ["title": "Jahre doppelt", "href": "https://steuern.grekko.de/jahre"],
+            ["title": "Finanzamt", "href": "https://steuern.grekko.de/finanzamt"],
+            ["title": "Belege", "href": "https://steuern.grekko.de/belege"],
+            ["title": "", "href": "https://steuern.grekko.de/leer"],
+            ["title": "Elster", "href": "https://www.elster.de/"],
+            ["title": "Kaputt", "href": 7],
+        ]]
+        #expect(SteuernTab.list(message: message, base: base) == tabs + [SteuernTab(path: "/belege", title: "Belege")])
+    }
+
+    /// A page without Steuern's nav (the login page, an error page) changes nothing.
+    @Test func pageWithoutNav() {
+        #expect(SteuernTab.list(message: ["tabs": []], base: base) == nil)
+        #expect(SteuernTab.list(message: ["tabs": [["title": "Elster", "href": "https://www.elster.de/"]]], base: base) == nil)
+        #expect(SteuernTab.list(message: "nonsense", base: base) == nil)
+    }
+
+    /// The last list read is stored, so the tab bar is complete before the first page; else the app's initial one.
+    @Test func stored() throws {
+        let defaults = try #require(UserDefaults(suiteName: "SteuernTabTests"))
+        defaults.removePersistentDomain(forName: "SteuernTabTests")
+        let initial = Array(tabs.prefix(1))
+        #expect(SteuernTab.stored(in: defaults, initial: initial) == initial)
+        SteuernTab.store(tabs, in: defaults)
+        #expect(SteuernTab.stored(in: defaults, initial: initial) == tabs)
+        defaults.removePersistentDomain(forName: "SteuernTabTests")
     }
 }
 

@@ -15,7 +15,7 @@ Specification approved by the Main Operator on 2026-12-13 as written, with its d
    - the widget's request, answer classification, formatting and overdue rule;
    - parsing the pasted Widget-Zugang;
    - cookie expiry from the `CF_Authorization` JWT.
-4. **Tabs:** three fixed native tabs (`HotwireTabBarController`), not read from the page. Steuern's navigation has had the same three links since Stage 1. A fourth page would need an app release, which is acceptable for this one-user app.
+4. **Tabs:** ~~three fixed native tabs (`HotwireTabBarController`), not read from the page.~~ Superseded on 2026-12-16 by ADR 0003: the tabs are read from Steuern's top navigation, as in the Depot-App.
 5. **Debug only:**
    - base URL from `defaults write de.grekko.steuern-ios baseURL …`;
    - the widget's base URL from the build setting `STEUERN_BASE_URL`;

@@ -32,12 +32,15 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         Hotwire.config.applicationUserAgentPrefix = "Steuern-App; app-version: \(version);"
         Hotwire.config.pathConfiguration.matchQueryStrings = false
         Hotwire.config.makeCustomWebView = { configuration in
+            configuration.userContentController.addUserScript(TabsScript.script)
+            configuration.userContentController.add(TabsMessages(), name: TabsScript.name)
             let webView = WKWebView(frame: .zero, configuration: configuration)
             #if DEBUG
             webView.isInspectable = true
             #endif
             return webView
         }
+        Hotwire.config.defaultNavigationController = { MainActor.assumeIsolated { TabNavigationController() } }
         Hotwire.config.defaultViewController = { url in MainActor.assumeIsolated { PageViewController(url: url) } }
         Hotwire.registerRouteDecisionHandlers([LinkPolicyRouteHandler()])
         loadPathConfiguration()

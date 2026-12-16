@@ -57,6 +57,9 @@ Run against the stub. Spec IDs: `docs/spec/browse.md` and `docs/spec/widget.md`.
 | AB-1 | Fresh install, launch | Fake Access login in the app; any PIN; Steuern's login; Anmelden; Übersicht |
 | AB-2 | Terminate, launch | Übersicht, no login |
 | AB-3 | Tap Jahre, Finanzamt, Übersicht | Three tabs, each keeps its page |
+| AB-3 (read) | Signed in, open Jahre; `curl 'http://localhost:<port>/__tabs?belege=1'`; pull to refresh | A fourth tab „Belege" (`doc.text`); Jahre still selected on its page |
+| AB-3 (stored) | Terminate, launch | Four tabs before the first page renders |
+| AB-3 (gone) | Push a page in Jahre; `curl 'http://localhost:<port>/__tabs?belege=0'`; tap Übersicht, pull to refresh; tap Jahre | Three tabs; Jahre still shows the pushed page |
 | AB-4 | Übersicht › „Zum Finanzamt" | Finanzamt tab selected; no page pushed on the Übersicht |
 | AB-6 | Finanzamt › „Neue Buchung" › Speichern | Sheet opens; it closes, Finanzamt shows „Gespeichert." |
 | AB-6 (422) | „Neue Buchung", fill „fehler", Speichern | Sheet stays with „Fehler: bitte prüfen." |
