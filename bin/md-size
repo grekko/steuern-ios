@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Refuses Markdown files too long for one plain Read (AGENTS.md "Layout").
+"""Refuses Markdown files too long for one plain Read (`docs/blueprint-rules.md`).
 
     bin/md-size              every tracked *.md
     bin/md-size a.md b.md    only these (bin/git-hooks/pre-commit passes the staged ones)
@@ -15,7 +15,7 @@ import fnmatch, os, shutil, subprocess, sys, tempfile
 
 LIMIT = 50_000
 WARN = 48_000
-RULE = ('split it at its headings into parts beside it, the core listing its parts (AGENTS.md "Layout"), '
+RULE = ('split it at its headings into parts beside it, the core listing its parts (`docs/blueprint-rules.md`), '
         'or exempt a finished file in bin/md-size-exempt.txt')
 EXEMPT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "md-size-exempt.txt")
 
@@ -92,9 +92,19 @@ def self_test():
         subprocess.run(["git", "add", "-A"], cwd=tmp, check=True, env=env)
         sub = run(cwd=os.path.join(tmp, "docs"))
         assert sub.returncode == 0 and "rival.md" not in sub.stderr and "near.md" in sub.stderr, sub
+    with tempfile.TemporaryDirectory() as empty:  # the script's own guard, run for real: no credential in reach
+        for args, want in ((["--help"], 0), (["--no-such-option"], 2)):
+            r = subprocess.run([sys.executable, os.path.abspath(__file__), *args], capture_output=True, text=True, cwd=empty,
+                               env={**os.environ, "HOME": empty}, timeout=30)
+            if r.returncode != want or (want == 0 and not r.stdout.strip()):
+                raise AssertionError(f"{args}: exit {r.returncode}, stdout {r.stdout!r}")
     print("md-size: self-test OK")
     return 0
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] in (["--help"], ["-h"]):  # before anything runs: an unknown option must never start the real work
+        sys.exit(print(__doc__.strip()))
+    if sys.argv[1:2] and sys.argv[1].startswith("-") and sys.argv[1] != "--self-test":
+        sys.exit(print(f"{sys.argv[0]}: unknown option {sys.argv[1]}; see --help", file=sys.stderr) or 2)
     sys.exit(self_test() if sys.argv[1:] == ["--self-test"] else main(sys.argv[1:]))

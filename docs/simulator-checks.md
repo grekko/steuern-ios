@@ -5,7 +5,7 @@ How to run and check the App on a simulator. Logic in `Packages/SteuernKit` is c
 ## Setup
 
 1. **Simulator:** only through `bin/simulator`.
-   - `udid=$(bin/simulator create "iPhone 17")`, then `bin/simulator boot "$udid"`, with a Bash timeout of 600000 ms (AGENTS.md, Simulators).
+   - `udid=$(bin/simulator create "iPhone 17")`, then `bin/simulator boot "$udid"`, with a Bash timeout of 600000 ms (docs/blueprint-rules.md, Simulators).
    - `bin/simulator down` once you are done.
 2. **Stub server:** `bin/stub-server`, started with `run_in_background` and stopped with TaskStop.
    - It plays steuern.grekko.de with Turbo, Cloudflare Access on 127.0.0.1 and Steuern's own login (any password but „falsch").

@@ -147,6 +147,14 @@ EOF
   fi
   git -C "$t/repo" reset -q --hard HEAD~1
 
+  tf --help && code=0 || code=$?
+  check "--help prints usage, exits 0, runs nothing" '[ $code -eq 0 ] && [ -s "$t/out" ] && [ ! -e "$t/calls" ]'
+  tf --no-such-option && code=0 || code=$?
+  check "an unknown option exits 2, runs nothing" '[ $code -eq 2 ] && [ ! -e "$t/calls" ]'
+  tf --export --help && code=0 || code=$?
+  check "--export --help exits 2, runs nothing" '[ $code -eq 2 ] && [ ! -e "$t/calls" ]'
+  tf help && code=0 || code=$?
+  check "a bare word exits 2, runs nothing" '[ $code -eq 2 ] && [ ! -e "$t/calls" ]'
   # The keychain: ASC_KEYCHAIN (environment, then config; a full path or a name under signing/), else <name>.keychain-db,
   # else the only *.keychain-db, else an error naming ASC_KEYCHAIN.
   signing=$t/home/.appstoreconnect/signing
@@ -179,6 +187,12 @@ EOF
   [ $fail -eq 0 ] || exit 1
   echo "self-test OK"
 }
+case "${1:-}" in # before anything runs: an unknown option must never start the real work
+  --help|-h) sed -n '2,/^set -/{/^set -/!p;}' "$0"; exit 0 ;;
+  --self-test|--export|"") ;;
+  *) echo "$0: unexpected argument $1; see --help" >&2; exit 2 ;;
+esac
+[ $# -le 1 ] || { echo "$0: unexpected argument $2; see --help" >&2; exit 2; }
 if [ "${1:-}" = --self-test ]; then self_test; exit; fi
 
 cd "$(dirname "$0")/.."

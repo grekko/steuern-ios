@@ -222,6 +222,8 @@ def down(me):
 
 def main(argv):
     cmd, args = (argv[0], argv[1:]) if argv else ("", [])
+    if any(x.startswith("-") for x in args):  # an option, or a tag that reads like one: usage, never a create
+        cmd = ""
     if cmd == "create" and len(args) in (1, 2):
         return create(session(), *args)
     if cmd in ("boot", "port") and len(args) == 1:
@@ -400,6 +402,13 @@ def self_test():
              runtimes=good, SIMULATOR_RUNTIME="27.0")  # a version unlike its identifier (iOS-27-0-Broken)
         case("create unknown device", [], ["create", "iPhone 99"], 1, [], err=["iPhone Duo", "iPhone 17"], runtimes=good)
         case("usage", [], ["boot"], 2, [])
+        case("create: a tag that reads like an option is usage", [], ["create", "iPhone 17", "--evil"], 2, [])
+    with tempfile.TemporaryDirectory() as empty:  # the script's own guard, run for real: no credential in reach
+        for args, want in ((["--help"], 0), (["--no-such-option"], 2)):
+            r = subprocess.run([sys.executable, os.path.abspath(__file__), *args], capture_output=True, text=True, cwd=empty,
+                               env={**os.environ, "HOME": empty}, timeout=30)
+            if r.returncode != want or (want == 0 and not r.stdout.strip()):
+                failures.append("%s: exit %d, stdout %r" % (" ".join(args), r.returncode, r.stdout))
     if failures:
         print("\n".join("FAIL " + f for f in failures))
         return 1
@@ -408,4 +417,6 @@ def self_test():
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] in (["--help"], ["-h"]):  # before anything runs: an unknown option must never start the real work
+        sys.exit(print(__doc__.strip()))
     sys.exit(self_test() if sys.argv[1:] == ["--self-test"] else main(sys.argv[1:]))

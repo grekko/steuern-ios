@@ -10,7 +10,7 @@ The tester is the first user `GET /v1/users` lists: on a one-person team, the Ma
 No placeholders: the App's App Store Connect id is looked up from the bundle ID of project.yml's `type: application`
 target (ASC_APP_ID in the environment overrides it). Loads the App's bin/asc.
 """
-import os, runpy, sys
+import os, runpy, subprocess, sys, tempfile
 
 GROUP = "Main Operator"
 ASC = runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "asc"), run_name="asc")  # the App's bin/asc
@@ -93,6 +93,12 @@ def self_test():
     if any(c[0] != "GET" for c in calls):
         failures.append("tester already in the group: unexpected write %s" % calls)
 
+    with tempfile.TemporaryDirectory() as empty:  # the script's own guard, run for real: no credential in reach
+        for args, want in ((["--help"], 0), (["--no-such-option"], 2), (["--self-test", "--help"], 2)):
+            r = subprocess.run([sys.executable, os.path.abspath(__file__), *args], capture_output=True, text=True, cwd=empty,
+                               env={**os.environ, "HOME": empty}, timeout=30)
+            if r.returncode != want or (want == 0 and not r.stdout.strip()):
+                failures.append("%s: exit %d, stdout %r" % (" ".join(args), r.returncode, r.stdout))
     if failures:
         print("\n".join("FAIL " + f for f in failures))
         return 1
@@ -101,4 +107,8 @@ def self_test():
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] in (["--help"], ["-h"]):  # before anything runs: an unknown option must never start the real work
+        sys.exit(print(__doc__.strip()))
+    if sys.argv[1:] not in ([], ["--self-test"]):  # also `--self-test --help` and bare words: nothing else is accepted
+        sys.exit(print(f"{sys.argv[0]}: unexpected arguments {' '.join(sys.argv[1:])}; see --help", file=sys.stderr) or 2)
     sys.exit(self_test() if sys.argv[1:] == ["--self-test"] else main())

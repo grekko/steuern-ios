@@ -6,23 +6,27 @@ The App follows the `ios-app-pipeline` skill with only these Stages: Specificati
 
 - The server side (Turbo on its pages, `/native/*` endpoints, the widget endpoint, path configuration, sending pushes) belongs to the Project "Steuern"; never edit `~/scm/grekko.steuern` from here. Hand each change over as a Handoff to "Steuern"; the contract: the "Contract with Steuern" section of `docs/spec/README.md`.
 
+## Blueprint rules
+
+Shared blueprint rules (Simulators, helpers, Markdown size, Debug-only code): `docs/blueprint-rules.md`. Add App-specific rules as their own lines here.
+
+@docs/blueprint-rules.md
+
 ## Layout
 
-`docs/spec/` (Specification; push payloads in `docs/spec/payloads/`), `docs/adr/`, `docs/simulator-checks.md`, `bin/` (helpers), `Packages/SteuernKit`, `App/`, `FaelligWidget/` (the widget extension), `Shared/` (code in the app and the extension), `project.yml`.
+`docs/spec/` (Specification; push payloads in `docs/spec/payloads/`), `docs/adr/`, `docs/blueprint-rules.md`, `docs/simulator-checks.md`, `bin/` (helpers), `Packages/SteuernKit`, `App/`, `FaelligWidget/` (the widget extension), `Shared/` (code in the app and the extension), `project.yml`.
 
-- A Markdown file over about 50 KB comes back cut short from a plain Read: split it at its headings into parts that lie flat beside it, the core listing its parts at the end (a spec: the file table in `docs/spec/README.md`). `bin/md-size` refuses one on every commit; a finished file that is only grepped can be exempted in `bin/md-size-exempt.txt`.
 - `Steuern.xcodeproj` is git-ignored and generated from `project.yml`. `bin/git-hooks/` regenerates it after every merge, commit and checkout (setup: the header of `bin/git-hooks/xcodegen`). Without the hooks, run `xcodegen generate` yourself.
 
 ## Where code goes
 
 - Logic without UIKit, WebKit, WidgetKit or ActivityKit goes in `Packages/SteuernKit`, test-first: `cd Packages/SteuernKit && swift test --disable-sandbox --scratch-path ../../build/kit` (`--disable-sandbox`: SwiftPM's manifest sandbox can't start inside a sandboxed Session, which macOS refuses to nest; `bin/check` passes the same to `xcodebuild` as `'OTHER_SWIFT_FLAGS=$(inherited) -disable-sandbox'` and `-IDEPackageSupportDisableManifestSandbox=YES`).
-- `App/` is glue only. Debug-only hooks live in `App/Debug/` (files named `Debug*.swift`, excluded from Release) behind `#if DEBUG`; `App/ReleaseHooks.swift` holds their empty Release counterparts. A new Debug-only hook needs a line in `bin/release-gate-list.txt` in the same commit.
+- `App/` is glue only. Debug-only hooks live in `App/Debug/` (files named `Debug*.swift`, excluded from Release) behind `#if DEBUG`; `App/ReleaseHooks.swift` holds their empty Release counterparts.
 - Build with `-derivedDataPath build -clonedSourcePackagesDirPath build/SourcePackages`.
 - Release builds always use `https://steuern.grekko.de`; Debug builds take `xcrun simctl spawn <udid> defaults write de.grekko.steuern-ios baseURL http://localhost:<port>` (never a launch argument).
 
 ## Simulators
 
-- Create, boot and shut down simulators only with `bin/simulator` (skill `ios-app-pipeline`, `reference/devices.md`): `create "<device>"`, `boot <udid>` (returns once booted; at the Mac-wide cap it waits itself for a slot, up to 540 s, naming the holders; exit 75 after that: run it again, never write your own retry loop, and on a second exit 75 in a row follow its message; never shut down a simulator that another session holds); run it with a Bash timeout of 600000 ms or in the background: the wait plus the boot can pass 10 minutes, and a killed call leaves the simulator booting, so run `boot` again), `down` once you are done with it. Drive them through `bin/mcp.py` (tap by name with its `tap`, and name elements, never positions, in check docs), with a Bash timeout of 600000 ms and no `timeout` wrapper: it caps every answer and the whole run (540 s; split long tool lists across calls), waits for an `agent install` an earlier call left running, checks the agent's port before every call and stops on a shared one; when it stops, follow its message.
 - Run, stub and drive the App: `docs/simulator-checks.md`. Read the App's output with `xcrun simctl spawn <udid> log show`; `simctl launch --console` panicked this Mac's kernel, so it is never used.
 
 ## TestFlight
