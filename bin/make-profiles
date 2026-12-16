@@ -65,8 +65,8 @@ def config(name):
 
 def certificate_id():
     """ASC_CERTIFICATE_ID, else the team's DISTRIBUTION certificate that dist.cer is (two can be active), else the only one."""
-    if config("ASC_CERTIFICATE_ID"):
-        return config("ASC_CERTIFICATE_ID")
+    if (cid := config("ASC_CERTIFICATE_ID")):
+        return cid
     certificates = asc("GET", "/v1/certificates?filter[certificateType]=DISTRIBUTION&fields[certificates]=serialNumber,expirationDate")["data"]
     dist = os.path.expanduser("~/.appstoreconnect/signing/dist.cer")
     if os.path.exists(dist):
@@ -85,23 +85,37 @@ def certificate_id():
 PROTECTION_LEVELS = {"NSFileProtectionComplete": "COMPLETE_PROTECTION"}
 
 
+def installed(uuid):
+    """Where a profile's file lives, in each of the two folders."""
+    return [pathlib.Path(os.path.expanduser(folder), uuid + ".mobileprovision") for folder in FOLDERS]
+
+
+def bundle_id(identifier):
+    return next((b["id"] for b in asc("GET", f"/v1/bundleIds?filter[identifier]={quote(identifier)}")["data"]
+                 if b["attributes"]["identifier"] == identifier), None)  # the filter matches prefixes too
+
+
+def stale(name, identifier, protection):
+    """(existing profiles, bundle ID or None, why to remake: "no data protection", "invalid" (none exist, or only INVALID ones), None = leave alone);
+    read-only, in that call order."""
+    existing = [p for p in asc("GET", f"/v1/profiles?filter[name]={quote(name)}")["data"] if p["attributes"]["name"] == name]
+    valid = any(p["attributes"].get("profileState") != "INVALID" for p in existing)
+    bundle = bundle_id(identifier) if protection or not valid else None
+    # a profile made before the capability was on lacks it: stale, like an INVALID one
+    if protection and (bundle is None or not any(c["attributes"]["capabilityType"] == "DATA_PROTECTION"
+                                                 for c in asc("GET", f"/v1/bundleIds/{bundle}/bundleIdCapabilities")["data"])):
+        return existing, bundle, "no data protection"
+    return existing, bundle, None if valid else "invalid"
+
+
 def main():
     certificate, rows = None, profiles()
     for name, _, _, protection in rows:  # before any write
         if protection and protection not in PROTECTION_LEVELS:
             sys.exit(f"{name}: default-data-protection {protection} has no App Store Connect level here (only {', '.join(PROTECTION_LEVELS)})")
     for name, identifier, label, protection in rows:
-        existing = [p for p in asc("GET", f"/v1/profiles?filter[name]={quote(name)}")["data"] if p["attributes"]["name"] == name]
-        valid = any(p["attributes"].get("profileState") != "INVALID" for p in existing)
-        bundle = None
-        if protection or not valid:  # read-only lookups, before the "left alone" decision
-            found = [b for b in asc("GET", f"/v1/bundleIds?filter[identifier]={quote(identifier)}")["data"]
-                     if b["attributes"]["identifier"] == identifier]  # the filter matches prefixes too
-            bundle = found[0]["id"] if found else None
-        # a profile made before the capability was on lacks it: stale, like an INVALID one
-        missing = bool(protection) and (bundle is None or not any(c["attributes"]["capabilityType"] == "DATA_PROTECTION"
-                  for c in asc("GET", f"/v1/bundleIds/{bundle}/bundleIdCapabilities")["data"]))
-        if valid and not missing:
+        existing, bundle, reason = stale(name, identifier, protection)
+        if not reason:
             print(f"{name}: exists, left alone")
             continue
         certificate = certificate or certificate_id()  # before any write
@@ -109,7 +123,7 @@ def main():
             bundle = asc("POST", "/v1/bundleIds", {"data": {"type": "bundleIds", "attributes": {
                 "identifier": identifier, "name": label, "platform": "IOS"}}})["data"]["id"]
             print(f"{identifier}: bundle ID {bundle} created")
-        if missing:
+        if reason == "no data protection":
             asc("POST", "/v1/bundleIdCapabilities", {"data": {"type": "bundleIdCapabilities", "attributes": {
                 "capabilityType": "DATA_PROTECTION", "settings": [{"key": "DATA_PROTECTION_PERMISSION_LEVEL",
                 "options": [{"key": PROTECTION_LEVELS[protection]}]}]},
@@ -117,19 +131,16 @@ def main():
             print(f"{identifier}: Data Protection ({PROTECTION_LEVELS[protection]}) switched on")
         for p in existing:  # INVALID, or made without the capability: remake it
             asc("DELETE", f"/v1/profiles/{p['id']}")
-            for folder in FOLDERS:
-                pathlib.Path(os.path.expanduser(folder), p["attributes"]["uuid"] + ".mobileprovision").unlink(missing_ok=True)
+            for path in installed(p["attributes"]["uuid"]):
+                path.unlink(missing_ok=True)
             print(f"{name}: profile {p['id']} ({p['attributes'].get('profileState')}) deleted, remaking it")
         data = asc("POST", "/v1/profiles", {"data": {"type": "profiles",
             "attributes": {"name": name, "profileType": "IOS_APP_STORE"},
             "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": bundle}},
                               "certificates": {"data": [{"type": "certificates", "id": certificate}]}}}})["data"]["attributes"]
-        content = base64.b64decode(data["profileContent"])
-        for folder in FOLDERS:
-            folder = os.path.expanduser(folder)
-            os.makedirs(folder, exist_ok=True)
-            with open(os.path.join(folder, data["uuid"] + ".mobileprovision"), "wb") as f:
-                f.write(content)
+        for path in installed(data["uuid"]):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(base64.b64decode(data["profileContent"]))
         print(f'{data["name"]}: created {data["uuid"]}, expires {data["expirationDate"]}')
     return 0
 
@@ -189,7 +200,7 @@ targets:
     one = {"data": [cert("C1", "abcdef")]}
     two = {"data": [cert("C0", "ABCDE0"), cert("C2", "00abcdef")]}
 
-    def case(test, fx, expect=(), code=0, dist=True, config=None, env=None, row=0, prep=()):  # prep: files to put under HOME first
+    def case(test, fx, expect=(), code=0, dist=True, config=None, env=None, row=0, prep=()):  # prep: uuids of profile files to put under HOME first
         home = tempfile.mkdtemp(dir=T)
         os.makedirs(home + "/.appstoreconnect/signing")
         if dist:
@@ -203,10 +214,11 @@ targets:
             if i != row and protection:
                 fx.update({"GET /v1/bundleIds?filter[identifier]=" + quote(ident): {"data": [{"id": "BO", "attributes": {"identifier": ident}}]},
                            "GET /v1/bundleIds/BO/bundleIdCapabilities": {"data": [{"attributes": {"capabilityType": "DATA_PROTECTION"}}]}})
-        for rel in prep:
-            os.makedirs(os.path.dirname(os.path.join(home, rel)), exist_ok=True)
-            open(os.path.join(home, rel), "wb").write(b"old")
-        os.environ["HOME"] = home
+        os.environ["HOME"] = home  # installed() reads it, here and in the checks after the case
+        for uuid in prep:
+            for path in installed(uuid):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"old")
         os.environ.pop("ASC_CERTIFICATE_ID", None)
         os.environ.update(env or {})
         got, out, calls = ASC["run_main"](globals(), fx, main)
@@ -215,130 +227,130 @@ targets:
         errs += ["output lacks %r" % e for e in expect if e not in out]
         if errs:
             failures.append("%s: %s\n%s" % (test, "; ".join(errs), out))
-        return calls, home
+        return calls
+
+    def writes(calls):
+        return [c[0] + " " + c[1] for c in calls if c[0] != "GET"]
+
+    def profile_post(calls):  # the relationships of the profile POST, or {}
+        posts = [c for c in calls if c[:2] == ["POST", "/v1/profiles"]]
+        return posts[0][2]["data"]["relationships"] if posts else {}
 
     def certificate_of(calls):
-        posts = [c for c in calls if c[0] == "POST" and c[1] == "/v1/profiles"]
-        return posts[0][2]["data"]["relationships"]["certificates"]["data"][0]["id"] if posts else None
+        return profile_post(calls).get("certificates", {}).get("data", [{}])[0].get("id")
 
     try:
-        calls, home = case("nothing exists yet", {get_profiles: {"data": []}, get_bundles: {"data": []},
+        calls = case("nothing exists yet", {get_profiles: {"data": []}, get_bundles: {"data": []},
                                                   get_certificates: two, "POST /v1/bundleIds": {"data": {"id": "B1"}},
                                                   "POST /v1/profiles": created},
                            expect=["bundle ID B1 created", "created UUID-1, expires 2027-01-01"])
-        for folder in FOLDERS:
-            path = os.path.join(home, folder[2:], "UUID-1.mobileprovision")
-            if not os.path.exists(path) or open(path, "rb").read() != b"profile bytes":
+        for path in installed("UUID-1"):
+            if not path.exists() or path.read_bytes() != b"profile bytes":
                 failures.append("nothing exists yet: profile not written to %s" % path)
-        posts = [c for c in calls if c[0] == "POST" and c[1] == "/v1/profiles"]
-        rel = posts[0][2]["data"]["relationships"] if posts else {}
-        if rel.get("bundleId", {}).get("data", {}).get("id") != "B1" or certificate_of(calls) != "C2":
-            failures.append("nothing exists yet: profile POST lacks the new bundle ID, or dist.cer's serial did not pick C2: %s" % posts)
+        if profile_post(calls).get("bundleId", {}).get("data", {}).get("id") != "B1" or certificate_of(calls) != "C2":
+            failures.append("nothing exists yet: profile POST lacks the new bundle ID, or dist.cer's serial did not pick C2: %s" % calls)
         bundles = [c for c in calls if c[:2] == ["POST", "/v1/bundleIds"]]
         if bundles and bundles[0][2]["data"]["attributes"]["name"] != label:
             failures.append("nothing exists yet: bundle ID name is not %r: %s" % (label, bundles))
 
-        calls, _ = case("profile exists", {get_profiles: {"data": [{"id": "p0", "attributes": {"name": name, "profileState": "ACTIVE"}}]}},
+        calls = case("profile exists", {get_profiles: {"data": [{"id": "p0", "attributes": {"name": name, "profileState": "ACTIVE"}}]}},
                         expect=["exists, left alone"])
-        if any(c[0] != "GET" or "certificates" in c[1] for c in calls):
+        if writes(calls) or any("certificates" in c[1] for c in calls):
             failures.append("profile exists: unexpected write or certificate lookup %s" % calls)
 
         # an INVALID profile (its bundle ID gained a capability): deleted, its installed copies removed, a new one made
         old = {get_profiles: {"data": [{"id": "pOld", "attributes": {"name": name, "profileState": "INVALID", "uuid": "OLD-UUID"}}]},
                get_bundles: {"data": [{"id": "B3", "attributes": {"identifier": identifier}}]}, get_certificates: one,
                "DELETE /v1/profiles/pOld": None, "POST /v1/profiles": created}
-        calls, home = case("INVALID profile", old, expect=["profile pOld (INVALID) deleted", "created UUID-1"], prep=[
-            os.path.join(folder[2:], "OLD-UUID.mobileprovision") for folder in FOLDERS])
-        kinds = [c[0] + " " + c[1] for c in calls if c[0] != "GET"]
-        if kinds != ["DELETE /v1/profiles/pOld", "POST /v1/profiles"]:
-            failures.append("INVALID profile: writes are %s, expected the delete, then the new profile" % kinds)
-        for folder in FOLDERS:
-            if os.path.exists(os.path.join(home, folder[2:], "OLD-UUID.mobileprovision")):
-                failures.append("INVALID profile: the old file stayed in %s" % folder)
-            if not os.path.exists(os.path.join(home, folder[2:], "UUID-1.mobileprovision")):
-                failures.append("INVALID profile: the new file is not in %s" % folder)
+        calls = case("INVALID profile", old, expect=["profile pOld (INVALID) deleted", "created UUID-1"], prep=["OLD-UUID"])
+        if writes(calls) != ["DELETE /v1/profiles/pOld", "POST /v1/profiles"]:
+            failures.append("INVALID profile: writes are %s, expected the delete, then the new profile" % writes(calls))
+        for old_path, new_path in zip(installed("OLD-UUID"), installed("UUID-1")):
+            if old_path.exists() or not new_path.exists():
+                failures.append("INVALID profile: %s not replaced by %s" % (old_path, new_path))
 
         wname, widentifier = rows[1][0], rows[1][1]
-        wfx = {"GET /v1/profiles?filter[name]=" + quote(wname): {"data": []}, get_certificates: one,
-               "GET /v1/bundleIds?filter[identifier]=" + quote(widentifier):
-                   {"data": [{"id": "BW", "attributes": {"identifier": widentifier}}]},
-               "POST /v1/profiles": created}
+        get_wprofiles = "GET /v1/profiles?filter[name]=" + quote(wname)
+        wbundle = {"GET /v1/bundleIds?filter[identifier]=" + quote(widentifier): {"data": [{"id": "BW", "attributes": {"identifier": widentifier}}]}}
+        wfx = dict(wbundle, **{get_wprofiles: {"data": []}, get_certificates: one, "POST /v1/profiles": created})
         get_caps = "GET /v1/bundleIds/BW/bundleIdCapabilities"
-        calls, _ = case("Data Protection missing", dict(wfx, **{get_caps: {"data": [{"attributes": {"capabilityType": "PUSH_NOTIFICATIONS"}}]},
+        calls = case("Data Protection missing", dict(wfx, **{get_caps: {"data": [{"attributes": {"capabilityType": "PUSH_NOTIFICATIONS"}}]},
                                                                 "POST /v1/bundleIdCapabilities": {"data": {"id": "CAP1"}}}),
                         row=1, expect=["Data Protection (COMPLETE_PROTECTION) switched on"])
-        writes = [c[0] + " " + c[1] for c in calls if c[0] != "GET"]
-        if writes != ["POST /v1/bundleIdCapabilities", "POST /v1/profiles"]:
-            failures.append("Data Protection missing: writes are %s, expected the capability, then the profile" % writes)
+        if writes(calls) != ["POST /v1/bundleIdCapabilities", "POST /v1/profiles"]:
+            failures.append("Data Protection missing: writes are %s, expected the capability, then the profile" % writes(calls))
         sent = [c[2]["data"] for c in calls if c[1] == "/v1/bundleIdCapabilities" and c[0] == "POST"]
         if sent != [{"type": "bundleIdCapabilities", "attributes": {"capabilityType": "DATA_PROTECTION", "settings": [
                 {"key": "DATA_PROTECTION_PERMISSION_LEVEL", "options": [{"key": "COMPLETE_PROTECTION"}]}]},
                 "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": "BW"}}}}]:
             failures.append("Data Protection missing: capability body is %s" % sent)
 
-        calls, _ = case("Data Protection exists", dict(wfx, **{get_caps: {"data": [{"attributes": {"capabilityType": "DATA_PROTECTION"}}]}}), row=1)
-        if any(c[:2] == ["POST", "/v1/bundleIdCapabilities"] for c in calls):
+        calls = case("Data Protection exists", dict(wfx, **{get_caps: {"data": [{"attributes": {"capabilityType": "DATA_PROTECTION"}}]}}), row=1)
+        if "POST /v1/bundleIdCapabilities" in writes(calls):
             failures.append("Data Protection exists: switched on again")
 
-        active = {"GET /v1/profiles?filter[name]=" + quote(wname):
-                  {"data": [{"id": "pw", "attributes": {"name": wname, "profileState": "ACTIVE", "uuid": "OLD-W"}}]},
-                  "GET /v1/bundleIds?filter[identifier]=" + quote(widentifier):
-                  {"data": [{"id": "BW", "attributes": {"identifier": widentifier}}]}}
-        calls, _ = case("widget profile ACTIVE, capability present", dict(active, **{get_caps: {"data": [
+        active = dict(wbundle, **{get_wprofiles: {"data": [{"id": "pw", "attributes": {"name": wname, "profileState": "ACTIVE", "uuid": "OLD-W"}}]}})
+        calls = case("widget profile ACTIVE, capability present", dict(active, **{get_caps: {"data": [
                         {"attributes": {"capabilityType": "DATA_PROTECTION"}}]}}), row=1, expect=["exists, left alone"])
-        if any(c[0] != "GET" for c in calls):
+        if writes(calls):
             failures.append("widget profile ACTIVE, capability present: wrote %s" % calls)
-        calls, home = case("widget profile ACTIVE, capability missing", dict(active, **{get_caps: {"data": []}, get_certificates: one,
+        calls = case("widget profile ACTIVE, capability missing", dict(active, **{get_caps: {"data": []}, get_certificates: one,
                            "POST /v1/bundleIdCapabilities": {"data": {"id": "CAP1"}}, "DELETE /v1/profiles/pw": None,
                            "POST /v1/profiles": created}), row=1, expect=["Data Protection (COMPLETE_PROTECTION) switched on", "created UUID-1"],
-                           prep=[os.path.join(folder[2:], "OLD-W.mobileprovision") for folder in FOLDERS])
-        writes = [c[0] + " " + c[1] for c in calls if c[0] != "GET"]
-        if writes != ["POST /v1/bundleIdCapabilities", "DELETE /v1/profiles/pw", "POST /v1/profiles"]:
-            failures.append("widget profile ACTIVE, capability missing: writes are %s" % writes)
-        for folder in FOLDERS:
-            if os.path.exists(os.path.join(home, folder[2:], "OLD-W.mobileprovision")) or \
-               not os.path.exists(os.path.join(home, folder[2:], "UUID-1.mobileprovision")):
-                failures.append("widget profile ACTIVE, capability missing: installed file not replaced in %s" % folder)
+                           prep=["OLD-W"])
+        if writes(calls) != ["POST /v1/bundleIdCapabilities", "DELETE /v1/profiles/pw", "POST /v1/profiles"]:
+            failures.append("widget profile ACTIVE, capability missing: writes are %s" % writes(calls))
+        for old_path, new_path in zip(installed("OLD-W"), installed("UUID-1")):
+            if old_path.exists() or not new_path.exists():
+                failures.append("widget profile ACTIVE, capability missing: %s not replaced by %s" % (old_path, new_path))
 
-        calls, _ = case("INVALID profile, certificate lookup fails", dict(old, **{get_certificates: two}), dist=False, code=1,
+        # INVALID on the widget row, its capability already on: remade, no capability POST
+        calls = case("widget profile INVALID, capability present", dict(wbundle, **{
+                        get_wprofiles: {"data": [{"id": "pw", "attributes": {"name": wname, "profileState": "INVALID", "uuid": "OLD-W"}}]},
+                        get_caps: {"data": [{"attributes": {"capabilityType": "DATA_PROTECTION"}}]}, get_certificates: one,
+                        "DELETE /v1/profiles/pw": None, "POST /v1/profiles": created}), row=1, expect=["profile pw (INVALID) deleted"])
+        if writes(calls) != ["DELETE /v1/profiles/pw", "POST /v1/profiles"]:
+            failures.append("widget profile INVALID, capability present: writes are %s" % writes(calls))
+
+        calls = case("INVALID profile, certificate lookup fails", dict(old, **{get_certificates: two}), dist=False, code=1,
                         expect=["2 DISTRIBUTION certificates"])
-        if any(c[0] != "GET" for c in calls):
+        if writes(calls):
             failures.append("INVALID profile, certificate lookup fails: wrote before failing %s" % calls)
 
         rows[1] = rows[1][:3] + ("NSFileProtectionCompleteUnlessOpen",)
-        calls, _ = case("unknown protection level", wfx, row=1, code=1, expect=["NSFileProtectionCompleteUnlessOpen"])
+        calls = case("unknown protection level", wfx, row=1, code=1, expect=["NSFileProtectionCompleteUnlessOpen"])
         if calls:
             failures.append("unknown protection level: called the API before stopping %s" % calls)
         rows[1] = rows[1][:3] + ("NSFileProtectionComplete",)
 
-        calls, _ = case("prefix-only bundle ID match", {
+        calls = case("prefix-only bundle ID match", {
             get_profiles: {"data": [{"id": "p9", "attributes": {"name": name + " Old"}}]},
             get_bundles: {"data": [{"id": "BX", "attributes": {"identifier": identifier + ".Widget"}}]},
             get_certificates: one, "POST /v1/bundleIds": {"data": {"id": "B2"}}, "POST /v1/profiles": created},
             expect=["bundle ID B2 created"])
-        if not any(c[:2] == ["POST", "/v1/bundleIds"] for c in calls):
+        if "POST /v1/bundleIds" not in writes(calls):
             failures.append("prefix-only match: the bundle ID was not created")
 
-        calls, _ = case("bundle ID exists", {get_profiles: {"data": []}, get_certificates: one,
+        calls = case("bundle ID exists", {get_profiles: {"data": []}, get_certificates: one,
                                              get_bundles: {"data": [{"id": "B3", "attributes": {"identifier": identifier}}]},
                                              "POST /v1/profiles": created}, expect=["created UUID-1"])
-        if any(c[:2] == ["POST", "/v1/bundleIds"] for c in calls):
+        if "POST /v1/bundleIds" in writes(calls):
             failures.append("bundle ID exists: created it again")
 
         fresh = {get_profiles: {"data": []}, get_bundles: {"data": []}, "POST /v1/bundleIds": {"data": {"id": "B1"}},
                  "POST /v1/profiles": created}
-        calls, _ = case("ASC_CERTIFICATE_ID in the environment", fresh, env={"ASC_CERTIFICATE_ID": "CENV"})
+        calls = case("ASC_CERTIFICATE_ID in the environment", fresh, env={"ASC_CERTIFICATE_ID": "CENV"})
         if certificate_of(calls) != "CENV" or any("certificates" in c[1] for c in calls):
             failures.append("ASC_CERTIFICATE_ID: not used as is, or the API was asked: %s" % calls)
-        calls, _ = case("ASC_CERTIFICATE_ID in the config", fresh, config="ASC_KEY_ID=K\nASC_CERTIFICATE_ID=CCONF\n")
+        calls = case("ASC_CERTIFICATE_ID in the config", fresh, config="ASC_KEY_ID=K\nASC_CERTIFICATE_ID=CCONF\n")
         if certificate_of(calls) != "CCONF":
             failures.append("config's ASC_CERTIFICATE_ID not used: %s" % calls)
-        calls, _ = case("no dist.cer, the only certificate", dict(fresh, **{get_certificates: one}), dist=False)
+        calls = case("no dist.cer, the only certificate", dict(fresh, **{get_certificates: one}), dist=False)
         if certificate_of(calls) != "C1":
             failures.append("no dist.cer: the only certificate not used: %s" % calls)
-        calls, _ = case("no dist.cer, two certificates", dict(fresh, **{get_certificates: two}), dist=False, code=1,
+        calls = case("no dist.cer, two certificates", dict(fresh, **{get_certificates: two}), dist=False, code=1,
                         expect=["2 DISTRIBUTION certificates", "ASC_CERTIFICATE_ID", "dist.cer"])
-        if any(c[0] != "GET" for c in calls):
+        if writes(calls):
             failures.append("no dist.cer, two certificates: wrote before failing %s" % calls)
         case("dist.cer matches none", dict(fresh, **{get_certificates: {"data": [cert("C0", "ABCDE0")]}}), code=1,
              expect=["ABCDEF", "ASC_CERTIFICATE_ID"])
