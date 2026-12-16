@@ -1,6 +1,6 @@
 # 0003: The tabs are read from Steuern's top navigation
 
-Date: 2026-12-16. Status: accepted. Decided by the Main Operator, who asked for every iOS companion app to take its tabs from the web page the way the Depot-App does (Depot-App ADRs 0007, 0009 and 0010): "I love the way the tabs work and want that all ios apps are using the same technique."
+Date: 2026-12-16. Status: accepted. Decided by the Main Operator, who asked for every iOS companion app to take its tabs from the web page the way the Depot-App does (Depot-App ADRs 0007, 0009 and 0010): "I love the way the tabs work and want that all ios apps are using the same technique." The Main Operator chose "no fixed last tab". The two departures from the Depot pattern (no new user-agent token; pushed pages kept) are the implementer's calls, for the Main Operator to confirm.
 
 Supersedes `docs/spec/decisions.md` decision 4 (three fixed tabs, not read from the page).
 
