@@ -323,6 +323,88 @@ struct SteuernTabTests {
     }
 }
 
+@Suite("Tabs: preloading one at a time, and the selection kept (AB-3, ADR 0003)")
+struct TabPreloaderTests {
+    let tabs = [SteuernTab(path: "/", title: "Übersicht"), SteuernTab(path: "/jahre", title: "Jahre"),
+                SteuernTab(path: "/finanzamt", title: "Finanzamt")]
+
+    @Test func nothingBeforeASignedInRender() {
+        var preloader = TabPreloader()
+        #expect(preloader.next(tabs: tabs, loaded: ["/"]) == nil)
+        preloader.failed(path: "/")
+        #expect(preloader.next(tabs: tabs, loaded: ["/"]) == nil)
+        #expect(!preloader.signedIn)
+    }
+
+    @Test func oneAtATimeSkippingLoadedTabs() {
+        var preloader = TabPreloader()
+        preloader.rendered(path: "/", signedIn: true)
+        #expect(preloader.signedIn)
+        #expect(preloader.next(tabs: tabs, loaded: ["/"]) == "/jahre")
+        #expect(preloader.next(tabs: tabs, loaded: ["/", "/jahre"]) == nil)  // Jahre still loading
+        preloader.rendered(path: "/jahre", signedIn: true)
+        #expect(preloader.next(tabs: tabs, loaded: ["/", "/jahre"]) == "/finanzamt")
+        preloader.rendered(path: "/finanzamt", signedIn: true)
+        #expect(preloader.next(tabs: tabs, loaded: ["/", "/jahre", "/finanzamt"]) == nil)
+    }
+
+    /// A tab tapped early has a page already: it is skipped.
+    @Test func tappedTabIsSkipped() {
+        var preloader = TabPreloader()
+        preloader.rendered(path: "/", signedIn: true)
+        #expect(preloader.next(tabs: tabs, loaded: ["/", "/jahre"]) == "/finanzamt")
+    }
+
+    /// One broken page doesn't stall the rest.
+    @Test func failedPreloadMovesOn() {
+        var preloader = TabPreloader()
+        preloader.rendered(path: "/", signedIn: true)
+        #expect(preloader.next(tabs: tabs, loaded: ["/"]) == "/jahre")
+        preloader.failed(path: "/jahre")
+        #expect(preloader.next(tabs: tabs, loaded: ["/", "/jahre"]) == "/finanzamt")
+    }
+
+    /// Steuern's login page in the preloading tab: the next tab would meet it too, so nothing starts until a page
+    /// renders signed in again.
+    @Test func loginPageHolds() {
+        var preloader = TabPreloader()
+        preloader.rendered(path: "/", signedIn: true)
+        #expect(preloader.next(tabs: tabs, loaded: ["/"]) == "/jahre")
+        preloader.rendered(path: "/jahre", signedIn: false)
+        #expect(preloader.next(tabs: tabs, loaded: ["/", "/jahre"]) == nil)
+        preloader.failed(path: "/")
+        #expect(preloader.next(tabs: tabs, loaded: ["/", "/jahre"]) == nil)
+        #expect(preloader.signedIn)  // the app was signed in once: a held Widget-Zugang tap isn't held again
+        preloader.rendered(path: "/jahre", signedIn: true)
+        #expect(preloader.next(tabs: tabs, loaded: ["/", "/jahre"]) == "/finanzamt")
+    }
+
+    /// A tab renamed while it preloads is the same tab: still in flight (b71ab11).
+    @Test func renamedTabStaysInFlight() {
+        var preloader = TabPreloader()
+        preloader.rendered(path: "/", signedIn: true)
+        #expect(preloader.next(tabs: tabs, loaded: ["/"]) == "/jahre")
+        let renamed = [tabs[0], SteuernTab(path: "/jahre", title: "Steuerjahre"), tabs[2]]
+        #expect(preloader.next(tabs: renamed, loaded: ["/", "/jahre"]) == nil)
+    }
+
+    /// The preloading tab left the navigation: the next one starts.
+    @Test func droppedInFlightTabMovesOn() {
+        var preloader = TabPreloader()
+        preloader.rendered(path: "/", signedIn: true)
+        #expect(preloader.next(tabs: tabs, loaded: ["/"]) == "/jahre")
+        #expect(preloader.next(tabs: [tabs[0], tabs[2]], loaded: ["/"]) == "/finanzamt")
+    }
+
+    /// A rebuilt tab bar keeps the selected tab while its path stays, else selects the first.
+    @Test func selectionKept() {
+        #expect(tabs.selection(keeping: "/jahre") == tabs[1])
+        #expect(tabs.selection(keeping: "/belege") == tabs[0])
+        #expect(tabs.selection(keeping: nil) == tabs[0])
+        #expect([SteuernTab]().selection(keeping: "/") == nil)
+    }
+}
+
 @Suite("Link policy and the Access cookie (AB-1, AB-2, AB-10)")
 struct LinkPolicyTests {
     let base = URL(string: "https://steuern.grekko.de")!

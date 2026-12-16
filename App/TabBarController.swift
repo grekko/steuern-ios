@@ -9,7 +9,7 @@ import WebKit
 @MainActor
 final class TabBarController: UITabBarController, UITabBarControllerDelegate {
     private(set) var steuernTabs: [SteuernTab] = []  // `tabs` is UIKit's
-    private(set) var navigators: [String: Navigator] = [:]  // by the tab's path
+    private var navigators: [String: Navigator] = [:]  // by the tab's path; reach one through `navigator(_:)`
     private unowned let navigatorDelegate: NavigatorDelegate
 
     init(_ steuernTabs: [SteuernTab], navigatorDelegate: NavigatorDelegate) {
@@ -47,32 +47,36 @@ final class TabBarController: UITabBarController, UITabBarControllerDelegate {
             item.title = tab.title
             return item
         }
-        selectedTab = tabs.first { $0.identifier == selected } ?? tabs.first
+        read.selection(keeping: selected).map(select)
     }
 
     /// The selected tab, or the first.
-    var current: SteuernTab { steuernTabs.first { $0.path == selectedTab?.identifier } ?? steuernTabs[0] }
-    var activeNavigator: Navigator { navigators[current.path]! }
+    var current: SteuernTab { steuernTabs.selection(keeping: selectedTab?.identifier)! }
 
     func navigator(_ tab: SteuernTab) -> Navigator? { navigators[tab.path] }
 
     func tab(of navigator: Navigator) -> SteuernTab? {
-        steuernTabs.first { navigators[$0.path] === navigator }
+        steuernTabs.first { self.navigator($0) === navigator }
     }
 
     /// The tab whose stack, or sheet stack, holds `controller`.
     func tab(holding controller: UIViewController) -> SteuernTab? {
         steuernTabs.first { tab in
-            let navigator = navigators[tab.path]!
+            let navigator = navigator(tab)!
             return controller.navigationController.map {
                 $0 === navigator.rootViewController || $0 === navigator.modalRootViewController
             } ?? false
         }
     }
 
-    /// Whether `tab` has a page yet (shown, routed or preloading).
-    func isLoaded(_ tab: SteuernTab) -> Bool {
-        !(navigators[tab.path]?.rootViewController.viewControllers.isEmpty ?? true)
+    /// Whether `controller` is a tab's sheet stack.
+    func isSheetStack(_ controller: UIViewController) -> Bool {
+        navigators.values.contains { $0.modalRootViewController === controller }
+    }
+
+    /// The paths of the tabs that have a page (shown, routed or preloading).
+    var loadedPaths: Set<String> {
+        Set(steuernTabs.map(\.path).filter { !(navigators[$0]?.rootViewController.viewControllers.isEmpty ?? true) })
     }
 
     func select(_ tab: SteuernTab) {
@@ -81,8 +85,8 @@ final class TabBarController: UITabBarController, UITabBarControllerDelegate {
 
     /// Starts `tab` at its own page if it has no page yet.
     func start(_ tab: SteuernTab) {
-        guard !isLoaded(tab) else { return }
-        navigators[tab.path]?.start()
+        guard !loadedPaths.contains(tab.path) else { return }
+        navigator(tab)?.start()
     }
 
     func tabBarController(_ tabBarController: UITabBarController, didSelectTab selectedTab: UITab, previousTab: UITab?) {
@@ -123,16 +127,21 @@ extension SteuernTab {
 }
 
 /// The page script that reads Steuern's top navigation (AB-3, ADR 0003): posts `nav.main > a` (title and `href`, in
-/// the page's order) to `steuernTabs` after every Turbo visit. `textContent`, since Steuern hides `nav.main` in the app.
-/// A page without it posts an empty list, which changes nothing.
+/// the page's order) to `steuernTabs` after every Turbo render: `turbo:load` (a visit) and `turbo:morph` (a page refresh).
+/// `textContent`, since Steuern hides `nav.main` in the app. A page without it posts an empty list, which changes
+/// nothing.
 @MainActor
 enum TabsScript {
     static let name = "steuernTabs"
     static let script = WKUserScript(source: """
-        document.addEventListener("turbo:load", () => {
-          const links = document.querySelectorAll("nav.main > a")
-          window.webkit.messageHandlers.\(name).postMessage({ tabs: [...links].map(a => ({ title: a.textContent, href: a.href })) })
-        })
+        (() => {
+          const post = () => {
+            const links = document.querySelectorAll("nav.main > a")
+            window.webkit.messageHandlers.\(name).postMessage({ tabs: [...links].map(a => ({ title: a.textContent, href: a.href })) })
+          }
+          document.addEventListener("turbo:load", post)
+          document.addEventListener("turbo:morph", post)
+        })()
         """, injectionTime: .atDocumentStart, forMainFrameOnly: true)
 }
 

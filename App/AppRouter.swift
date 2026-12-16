@@ -16,11 +16,8 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     private var window: UIWindow?
     private var tabBar: TabBarController?
     private var submitting: Visitable?
-    /// A signed-in page rendered in this tab bar: the other tabs preload (AB-3); reset with every new tab bar.
-    private var signedIn = false
-    /// The path of the tab preloading in the background; the next one starts once its page has rendered or failed
-    /// (ADR 0003). A path, since a renamed tab is still the same tab.
-    private var preloading: String?
+    /// Starts the other tabs one at a time once a page has rendered signed in (AB-3); new with every tab bar.
+    private var preloader = TabPreloader()
     private var pathConfigurationReloaded = false
     /// A widget tap that arrived during the Access login: opened once a signed-in page has rendered.
     private var pendingUebersicht = false
@@ -42,12 +39,11 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     /// the selected tab loads; the others once a signed-in page has rendered (`pageRendered`), so a cold start meets
     /// the logins once.
     private func startTabs(at path: String? = nil) {
-        signedIn = false
-        preloading = nil
+        preloader = TabPreloader()
         let tabBar = TabBarController(SteuernTab.stored(in: .standard, initial: SteuernTab.initial), navigatorDelegate: self)
         self.tabBar = tabBar
         window?.rootViewController = tabBar
-        if let tab = tabBar.steuernTabs.first(where: { $0.path == path }) { tabBar.select(tab) }
+        tabBar.steuernTabs.selection(keeping: path).map(tabBar.select)
         tabBar.start(tabBar.current)
     }
 
@@ -61,19 +57,10 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
         preloadNext()
     }
 
-    /// Starts the next tab without a page in the background, one at a time, once a signed-in page has rendered.
+    /// Starts the next tab without a page in the background, if `TabPreloader` says so.
     private func preloadNext() {
-        guard let tabBar, signedIn else { return }
-        if let path = preloading, tabBar.navigators[path] != nil { return }  // still loading, and still a tab
-        let next = tabBar.steuernTabs.first { !tabBar.isLoaded($0) }
-        preloading = next?.path
-        next.map(tabBar.start)
-    }
-
-    /// A page of `tab` rendered or failed: a preload there is done.
-    private func settled(_ tab: SteuernTab?) {
-        if let tab, tab.path == preloading { preloading = nil }
-        preloadNext()
+        guard let tabBar, let path = preloader.next(tabs: tabBar.steuernTabs, loaded: tabBar.loadedPaths) else { return }
+        tabBar.steuernTabs.first { $0.path == path }.map(tabBar.start)
     }
 
     /// The Übersicht, or the first tab if Steuern ever drops it.
@@ -107,7 +94,7 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
             })
             item.accessibilityLabel = String(localized: "widgetzugang.button", defaultValue: "Widget-Zugang")
             page.navigationItem.rightBarButtonItem = item
-        } else if tabBar?.navigators.values.contains(where: { $0.modalRootViewController === parent }) == true {
+        } else if tabBar?.isSheetStack(parent) == true {
             page.additionalSafeAreaInsets.top = 16
             page.sheetPresentationController?.prefersScrollingExpandsWhenScrolledToEdge = false
             page.visitableView.webView?.scrollView.contentInsetAdjustmentBehavior = .never
@@ -118,17 +105,14 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     /// reloads the path configuration (its first load ran before any login, G-HNAV-9) and opens a held widget tap.
     func pageRendered(_ page: UIViewController, landed: URL) {
         guard let tabBar else { return }
-        let tab = tabBar.tab(holding: page)
-        guard SteuernTab.isSignedInPage(landed, base: AppConfig.base) else {
-            if let tab, tab.path == preloading { preloading = nil }  // the login page: the next tab would meet it too
-            return
-        }
+        let signedIn = SteuernTab.isSignedInPage(landed, base: AppConfig.base)
+        preloader.rendered(path: tabBar.tab(holding: page)?.path, signedIn: signedIn)
+        guard signedIn else { return }
         if !pathConfigurationReloaded {
             pathConfigurationReloaded = true
             SceneDelegate.loadPathConfiguration()
         }
-        signedIn = true
-        settled(tab)
+        preloadNext()
         if pendingUebersicht, let uebersicht {
             pendingUebersicht = false
             switchTo(uebersicht)
@@ -164,7 +148,7 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
         guard url.scheme == "steuern-app" else { return }
         switch url.host() {
         case "widget-zugang":
-            if signedIn, tabBar != nil { showWidgetZugang() } else { pendingWidgetZugang = true }
+            if preloader.signedIn, tabBar != nil { showWidgetZugang() } else { pendingWidgetZugang = true }
         default:
             if let uebersicht { switchTo(uebersicht) } else { pendingUebersicht = true }
         }
@@ -218,7 +202,7 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
 
     /// Turbo's progress bar is the browser's; in the app a submit shows a native spinner (AB-7).
     func formSubmissionDidStart(to url: URL) {
-        submitting = tabBar?.activeNavigator.activeNavigationController.topViewController as? Visitable
+        submitting = tabBar.flatMap { $0.navigator($0.current) }?.activeNavigationController.topViewController as? Visitable
         submitting?.showVisitableActivityIndicator()
     }
 
@@ -229,7 +213,8 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
 
     func visitableDidFailRequest(_ visitable: Visitable, error: HotwireNativeError, retryHandler: RetryBlock?) {
         ConnectionErrorView.present(on: visitable.visitableViewController, retry: retryHandler)
-        settled(tabBar?.tab(holding: visitable.visitableViewController))  // one broken tab doesn't stall the rest
+        preloader.failed(path: tabBar?.tab(holding: visitable.visitableViewController)?.path)
+        preloadNext()  // one broken tab doesn't stall the rest
     }
 }
 

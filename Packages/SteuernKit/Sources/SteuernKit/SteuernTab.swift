@@ -55,11 +55,50 @@ extension [SteuernTab] {
         return first { $0.path == SteuernTab.path(of: url) }
     }
 
+    /// The tab to select in this list: the one at `selected`'s path while it stays, else the first.
+    public func selection(keeping selected: String?) -> SteuernTab? {
+        first { $0.path == selected } ?? first
+    }
+
     /// The tab `url` should be shown in at its root, or nil to let Hotwire take it (AB-4). `shown` is the page on
     /// screen when the tab shows only its one page with nothing over it, else nil (a sheet, a pushed page).
     public func switchTarget(for url: URL, from tab: SteuernTab?, shown: URL?, base: URL) -> SteuernTab? {
         guard let target = root(of: url, base: base) else { return nil }
         let atRoot = shown.flatMap { root(of: $0, base: base) }
         return target == tab && atRoot == target ? nil : target
+    }
+}
+
+/// Preloads the tabs without a page one at a time, in tab order, once a page has rendered signed in (spec AB-3, ADR
+/// 0003). The next one starts once the previous one has rendered or failed, so one broken page doesn't stall the rest.
+/// Tabs are tracked by path: a tab renamed while it preloads is still the same tab.
+public struct TabPreloader: Equatable, Sendable {
+    /// A page has rendered signed in since this tab bar started.
+    public private(set) var signedIn = false
+    /// Steuern's login page rendered: the next tab would meet it too, so nothing starts until a page renders signed in.
+    private var atLogin = false
+    private var inFlight: String?
+
+    public init() {}
+
+    /// A page of the tab at `path` rendered (nil: no tab's page). `signedIn`: it is a Steuern page other than the login.
+    public mutating func rendered(path: String?, signedIn: Bool) {
+        if path != nil, path == inFlight { inFlight = nil }
+        atLogin = !signedIn
+        if signedIn { self.signedIn = true }
+    }
+
+    /// A visit of the tab at `path` failed: a preload there is done.
+    public mutating func failed(path: String?) {
+        if path != nil, path == inFlight { inFlight = nil }
+    }
+
+    /// The path of the tab to preload now, or nil: before a signed-in page, at the login page, while a preload runs (in
+    /// a tab still listed), or when every tab has a page.
+    public mutating func next(tabs: [SteuernTab], loaded: Set<String>) -> String? {
+        guard signedIn, !atLogin else { return nil }
+        if let inFlight, tabs.contains(where: { $0.path == inFlight }) { return nil }
+        inFlight = tabs.first { !loaded.contains($0.path) }?.path
+        return inFlight
     }
 }
