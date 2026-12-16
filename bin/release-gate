@@ -210,10 +210,19 @@ FAIL    no PrivacyInfo.xcprivacy in V.appex, which imports required-reason APIs:
   check_name "no name: the only *.xcodeproj" '/usr/bin/grep -q -e "-project Foo.xcodeproj -scheme Foo " "$t/calls"'
   mkdir "$t/repo/Bar.xcodeproj"
   check_name "no name, two *.xcodeproj: refused before building" '[ $code -eq 1 ] && ! /usr/bin/grep -q "^xcodebuild" "$t/calls" && /usr/bin/grep -q "No name in project.yml" "$t/out"'
+  "$gate" --help > "$t/out" 2>&1 && code=0 || code=$?
+  if [ $code -eq 0 ] && [ -s "$t/out" ]; then echo "ok  --help prints usage and exits 0"; else echo "FAILED  --help: exit $code"; fail=1; fi
+  "$gate" --no-such-option > "$t/out" 2>&1 && code=0 || code=$?
+  if [ $code -eq 2 ]; then echo "ok  an unknown option exits 2"; else echo "FAILED  an unknown option: exit $code"; fail=1; fi
   [ $fail -eq 0 ] || exit 1
   echo "self-test OK"
 }
 
+case "${1:-}" in # before anything runs: an unknown option must never start the real work
+  --help|-h) sed -n '2,/^set -/{/^set -/!p;}' "$0"; exit 0 ;;
+  --self-test|--check|"") ;;
+  -*) echo "$0: unknown option $1; see --help" >&2; exit 2 ;;
+esac
 if [ "${1:-}" = --self-test ]; then self_test; exit; fi
 
 list=${RELEASE_GATE_LIST:-bin/release-gate-list.txt}

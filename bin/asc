@@ -158,6 +158,12 @@ def self_test():
             assert verify.returncode == 0, f"signature {n} does not verify after conversion: {verify.stdout + verify.stderr}"
     test_call()
     test_app_id()
+    with tempfile.TemporaryDirectory() as empty:  # the script's own guard, run for real: no credential in reach
+        for args, want in ((["--help"], 0), (["--no-such-option"], 2)):
+            r = subprocess.run([sys.executable, os.path.abspath(__file__), *args], capture_output=True, text=True, cwd=empty,
+                               env={**os.environ, "HOME": empty}, timeout=30)
+            if r.returncode != want or (want == 0 and not r.stdout.strip()):
+                raise AssertionError(f"{args}: exit {r.returncode}, stdout {r.stdout!r}")
     print("self-test OK")
 
 
@@ -288,4 +294,8 @@ def main():
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] in (["--help"], ["-h"]):  # before anything runs: an unknown option must never start the real work
+        sys.exit(print(__doc__.strip()))
+    if sys.argv[1:2] and sys.argv[1].startswith("-") and sys.argv[1] != "--self-test":
+        sys.exit(print(f"{sys.argv[0]}: unknown option {sys.argv[1]}; see --help", file=sys.stderr) or 2)
     main()
