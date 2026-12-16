@@ -143,11 +143,4 @@ All five are defaulted to their recommendation in `decisions.md`, "Open question
 
 ## Copy awaiting approval
 
-Approved copy: `approved-copy-2026-12-13.md`. ADR 0002 changes two approved strings, because the paste is now one line. The Main Operator approves them at the merge:
-
-| Key | Approved text | New text |
-|---|---|---|
-| `widgetzugang.hint` | Kopiere auf dem Mac den Widget-Token, beim ersten Mal mit Client ID und Client Secret, und setze ihn hier ein. | Kopiere auf dem Mac den Widget-Token und setze ihn hier ein. |
-| `widgetzugang.ungueltig` | Erwartet: eine Zeile oder drei Zeilen. Nichts gespeichert. | Erwartet: eine Zeile, der Widget-Token. Nichts gespeichert. |
-
-Every other string, including `widgetzugang.keychain`, still fits as approved.
+None. The approved copy, including the two Widget-Zugang strings ADR 0002 changed, is in `approved-copy-2026-12-13.md`.
