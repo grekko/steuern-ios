@@ -20,7 +20,7 @@ Until the server side is live, the app is checked against `bin/stub-server`.
 
 ## What the app adds to the web UI
 
-1. **The whole web UI in a Hotwire Native shell** (`browse.md`): Übersicht, Jahre and Finanzamt as three native tabs; every form as a native sheet; the Access and Rails logins inside the app, kept for good.
+1. **The whole web UI in a Hotwire Native shell** (`browse.md`): the top navigation's pages (Übersicht, Jahre, Finanzamt) as native tabs read from the page (ADR 0003); every form as a native sheet; the Access and Rails logins inside the app, kept for good.
 2. **The Fällig-Widget** (`widget.md`), small and medium, on the Home Screen: what is due up to the Übersicht's „Fällig bis" date, its total, and the next Offene Buchungen with Fälligkeit and Betrag. Overdue ones are marked. It reads `/api/v1/widget` with its own Widget-Zugang from the shared Keychain. On a locked iPhone it shows a placeholder, not the figures.
 
 Left out of v1, each defaulted in `decisions.md`:
@@ -45,7 +45,8 @@ The server side belongs to Project "Steuern". It goes there as one Handoff (Blue
 
 - `before_action { request.variant = :native if hotwire_native_app? }`.
 - The app's user agent starts with `Steuern-App; app-version: <x.y.z>;`.
-- In the native variant the layout hides the top navigation's three links, because the native tabs replace them. The „Abmelden" button stays, at the end of `<main>`.
+- The top navigation is a `nav.main` whose direct `a` children are its pages (today Übersicht `/`, Jahre `/jahre`, Finanzamt `/finanzamt`), on every signed-in page. The app reads these links and makes them its tabs (ADR 0003).
+- In the native variant the layout keeps `nav.main` in the page, hidden, because the native tabs replace it. The „Abmelden" button stays, at the end of `<main>`.
 - No other markup changes.
 
 ### 3. `GET /native/path_configuration/ios_v1.json`

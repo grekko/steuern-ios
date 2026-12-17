@@ -11,22 +11,3 @@ enum AppConfig {
         LinkPolicy.destination(of: url, base: base, access: access)
     }
 }
-
-extension SteuernTab {
-    var title: String {
-        switch self {
-        case .uebersicht: String(localized: "tab.uebersicht", defaultValue: "Übersicht")
-        case .jahre: String(localized: "tab.jahre", defaultValue: "Jahre")
-        case .finanzamt: String(localized: "tab.finanzamt", defaultValue: "Finanzamt")
-        }
-    }
-
-    /// SF Symbols of spec AB-3.
-    var symbol: String {
-        switch self {
-        case .uebersicht: "list.bullet.rectangle"
-        case .jahre: "calendar"
-        case .finanzamt: "building.columns"
-        }
-    }
-}

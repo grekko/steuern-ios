@@ -23,7 +23,8 @@ How to run and check the App on a simulator. Logic in `Packages/SteuernKit` is c
 4. **Point the app at the stub:** `xcrun simctl spawn "$udid" defaults write de.grekko.steuern-ios baseURL http://localhost:<port>`, then `xcrun simctl launch "$udid" de.grekko.steuern-ios`.
 5. **Taps:** `MCP_DEVICE=$udid python3 bin/mcp.py tap '{"label": "Jahre"}'`. Name elements this way, never by position.
 6. **Logs:** `xcrun simctl spawn "$udid" log show --info --last 5m --predicate 'subsystem == "de.grekko.steuern-ios"'`.
-7. **Fresh sign-in:** `curl http://localhost:<port>/__logout` drops every Access token and session on the stub.
+7. **The stored tab list:** `xcrun simctl spawn "$udid" defaults read de.grekko.steuern-ios` doesn't show it (QA, 2026-12-16). Check it by launching with the stub stopped (row AB-3 (stored)).
+8. **Fresh sign-in:** `curl http://localhost:<port>/__logout` drops every Access token and session on the stub.
 
 ## The Widget-Zugang on the simulator
 
@@ -57,6 +58,9 @@ Run against the stub. Spec IDs: `docs/spec/browse.md` and `docs/spec/widget.md`.
 | AB-1 | Fresh install, launch | Fake Access login in the app; any PIN; Steuern's login; Anmelden; Übersicht |
 | AB-2 | Terminate, launch | Übersicht, no login |
 | AB-3 | Tap Jahre, Finanzamt, Übersicht | Three tabs, each keeps its page |
+| AB-3 (read) | Signed in, open Jahre; `curl 'http://localhost:<port>/__tabs?belege=1'`; pull to refresh | A fourth tab „Belege" (`doc.text`); Jahre still selected on its page |
+| AB-3 (stored) | With Belege read: terminate, stop the stub (TaskStop), launch | Four tabs and „Keine Verbindung": the list came from the store, not a page. Then restart the stub on the build's port (`bin/stub-server <port>`) and sign in again |
+| AB-3 (gone) | Jahre › „Notiz"; `curl 'http://localhost:<port>/__tabs?belege=0'`; tap Übersicht, pull to refresh; tap Jahre | Three tabs; Jahre still shows „Notiz" with its back button |
 | AB-4 | Übersicht › „Zum Finanzamt" | Finanzamt tab selected; no page pushed on the Übersicht |
 | AB-6 | Finanzamt › „Neue Buchung" › Speichern | Sheet opens; it closes, Finanzamt shows „Gespeichert." |
 | AB-6 (422) | „Neue Buchung", fill „fehler", Speichern | Sheet stays with „Fehler: bitte prüfen." |
