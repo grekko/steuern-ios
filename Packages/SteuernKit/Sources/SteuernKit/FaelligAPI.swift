@@ -1,12 +1,12 @@
 import Foundation
 
 /// The Fällig-Widget's request to `GET /api/v1/widget` and how it reads the answer (spec FW-7, FW-12; contract
-/// section 4). Cloudflare Access bypasses this one path (ADR 0002): the widget sends only Steuern's widget token.
+/// section 4). The widget sends only Steuern's widget token (ADR 0002).
 /// Its `URLSession` follows no redirect (`Shared/NoRedirects.swift`), so a 3xx reaches `outcome`.
 public struct FaelligAPI: Sendable {
     public enum Outcome: Equatable, Sendable {
         case faellig(Faellig)
-        /// 401 (the widget token), 403 or any 3xx (Access answering because its bypass is missing), or no Zugang:
+        /// 401 (the widget token), 403 or a 3xx (no API answer: a redirect to a login page), or no Zugang:
         /// „Widget-Zugang fehlt".
         case needsZugang
         /// 429, 5xx, offline, or something other than Steuern's `application/json`: keep showing the last good entry.

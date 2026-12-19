@@ -27,6 +27,17 @@ How to run and check the App on a simulator. Logic in `Packages/SteuernKit` is c
 8. **Fresh sign-in:** `curl http://localhost:<port>/__logout` drops every session on the stub.
 9. **iPad:** `bin/simulator create "iPad Pro 13-inch (M5)"`. Set Settings › Multitasking & Gestures › Full Screen Apps first, or the app opens at its remembered window size and taps miss in a windowed app (G-SIM-6). Rotate with `mobile_set_orientation` (`portrait`, `landscape`).
 
+## Against a local Steuern
+
+The real Rails login, for the Done-when of ADR 0005. Made-up user only.
+
+1. Copy the app, never edit the original, and leave out the key so no real seed users load:
+   `rsync -a --exclude config/master.key --exclude .git --exclude log --exclude tmp --exclude storage ~/scm/grekko.steuern/ tmp/steuern/` (`tmp/` is git-ignored).
+2. A fresh development SQLite with one made-up user, from inside the copy (`mise exec -C tmp/steuern --`):
+   `SEED_USERS="main@example.com:made-up-pass" bin/rails db:setup`.
+3. `bin/rails server -p <port>` in the copy. Point the app at it: `STEUERN_BASE_URL=http://localhost:<port>` for the build, `defaults write de.grekko.steuern-ios baseURL http://localhost:<port>` for the app.
+4. End a session by deleting its row (`bin/rails runner 'Session.delete_all'`), then use the app (AB-17).
+
 ## The Widget-Zugang on the simulator
 
 The stub takes the made-up widget token `stub`. The widget sends only that bearer token (ADR 0002).

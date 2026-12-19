@@ -70,17 +70,15 @@ extension [SteuernTab] {
 public struct TabPreloader: Equatable, Sendable {
     /// A page has rendered signed in since this tab bar started.
     public private(set) var signedIn = false
-    /// Steuern's login page rendered: the next tab would meet it too, so nothing starts until a page renders signed in.
-    private var atLogin = false
     private var inFlight: String?
 
     public init() {}
 
-    /// A page of the tab at `path` rendered (nil: no tab's page). `signedIn`: it is a Steuern page other than the login.
-    public mutating func rendered(path: String?, signedIn: Bool) {
+    /// A signed-in page of the tab at `path` rendered (nil: no tab's page). The login page never gets here: the login
+    /// screen takes over (`Landing`, ADR 0005).
+    public mutating func rendered(path: String?) {
         if path != nil, path == inFlight { inFlight = nil }
-        atLogin = !signedIn
-        if signedIn { self.signedIn = true }
+        signedIn = true
     }
 
     /// A visit of the tab at `path` failed: a preload there is done.
@@ -88,10 +86,10 @@ public struct TabPreloader: Equatable, Sendable {
         if path != nil, path == inFlight { inFlight = nil }
     }
 
-    /// The path of the tab to preload now, or nil: before a signed-in page, at the login page, while a preload runs (in
-    /// a tab still listed), or when every tab has a page.
+    /// The path of the tab to preload now, or nil: before a signed-in page, while a preload runs (in a tab still
+    /// listed), or when every tab has a page.
     public mutating func next(tabs: [SteuernTab], loaded: Set<String>) -> String? {
-        guard signedIn, !atLogin else { return nil }
+        guard signedIn else { return nil }
         if let inFlight, tabs.contains(where: { $0.path == inFlight }) { return nil }
         inFlight = tabs.first { !loaded.contains($0.path) }?.path
         return inFlight

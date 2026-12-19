@@ -4,7 +4,7 @@ Persona: the Main Operator, on their iPhone with iOS 26 or later.
 
 Screens:
 - the live pages of steuern.grekko.de: Übersicht `/`, Jahre `/jahre`, Finanzamt `/finanzamt`, and their forms;
-- Steuern's own login `/session/new`, on a native login screen;
+- Steuern's own login `/session/new`, on the native Anmeldung screen;
 - the native Widget-Zugang sheet (`widget.md`).
 
 ## Behaviour
@@ -17,9 +17,9 @@ Native tabs replace the web's top navigation, one per link of it, read from the 
 
 ## States
 
-- **First launch:** the login screen, then the tab bar with the Übersicht.
+- **First launch:** the Anmeldung, then the tab bar with the Übersicht.
 - **Signed in:** the tab bar with Übersicht selected. The page's `<title>` is the bar's title. The web's nav links are hidden in the app; its „Abmelden" button sits at the end of each page.
-- **Steuern session gone** (Abmelden, or a session deleted on the server): the login screen replaces the tab bar, once; after the sign-in every tab starts fresh (AB-17).
+- **Steuern session gone** (Abmelden, or a session deleted on the server): the Anmeldung replaces the tab bar, once; after the sign-in every tab starts fresh (AB-17).
 - **Offline or server down:** the connection error screen with „Erneut versuchen".
 
 ## Acceptance criteria
@@ -49,4 +49,4 @@ Native tabs replace the web's top navigation, one per link of it, read from the 
 - **AB-14** Given a Debug build with `baseURL` set in defaults, then the app uses that server. A Release build always uses `https://steuern.grekko.de` and has no such code.
 - **AB-15** Given the Übersicht tab, then its bar has a button (SF Symbol `key`, VoiceOver `widgetzugang.button`) that opens the Widget-Zugang sheet (`widget.md`, FW-8). The other tabs don't have it.
 - **AB-16** Given the app goes to the background, then it asks WidgetKit to reload the Fällig-Widget's timelines. A Buchung changed in the app then shows in the widget soon after.
-- **AB-17** Given the app in use, when a page lands on `/session/new` (the session ended, or a cold boot without it), then the login screen replaces the tab bar once and covers every tab; the page counts as no sign-in, so nothing preloads and a held widget tap doesn't open. After the sign-in every tab starts fresh and the rest preload as at launch (ADR 0005).
+- **AB-17** Given the app in use, when a page lands on `/session/new` (the session ended, or a cold boot without it), then the Anmeldung replaces the tab bar once and covers every tab; the page counts as no sign-in, so nothing preloads and a held widget tap doesn't open. After the sign-in every tab starts fresh and the rest preload as at launch (ADR 0005).

@@ -6,7 +6,7 @@ import UIKit
 import WidgetKit
 
 /// Owns the window's root: the tab bar with one Hotwire Navigator per tab, read from Steuern's top navigation (spec
-/// AB-3, ADR 0003), or the login screen before it (AB-1, ADR 0005). Sends a link to another tab's page to that tab (AB-4), forms
+/// AB-3, ADR 0003), or the Anmeldung before it (AB-1, ADR 0005). Sends a link to another tab's page to that tab (AB-4), forms
 /// to sheets through the path configuration (AB-6), other sites to a Safari sheet (AB-10), and opens the Widget-Zugang
 /// sheet (AB-15, FW-8).
 @MainActor
@@ -24,8 +24,8 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     /// A Widget-Zugang tap that arrived before a signed-in page rendered (FW-7 on a cold start): presented once one has,
     /// because the selected tab's first visit dismisses whatever the tab bar presents.
     private var pendingWidgetZugang = false
-    /// The tab root `switchTo` is routing: its proposal is taken as is, not switched again (the login page it
-    /// replaces is still the one shown).
+    /// The tab root `switchTo` is routing: its proposal is taken as is, not switched again (the page it replaces
+    /// is still the one shown).
     private var routingRoot: URL?
 
     func attach(_ window: UIWindow) {
@@ -100,15 +100,19 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
         }
     }
 
-    /// `page` rendered, `landed` as its web view ended up. Steuern's login page brings the login screen back and counts
+    /// `page` rendered, `landed` as its web view ended up. Steuern's login page brings the Anmeldung back and counts
     /// as no sign-in (AB-17); the first signed-in page starts preloading the other tabs, reloads the path configuration
     /// (its first load ran before any login, G-HNAV-9) and opens a held widget tap.
     func pageRendered(_ page: UIViewController, landed: URL) {
-        guard let tabBar else { return }
-        let landing = AppConfig.landing(of: landed)
-        if landing == .login { showLogin(); return }
-        preloader.rendered(path: tabBar.tab(holding: page)?.path, signedIn: landing == .signedIn)
-        guard landing == .signedIn else { return }
+        // Only a page of the current tab bar (a tab's or its sheet's): a late render from a tab bar the login screen
+        // replaced, or from a closed sheet, must not bring the login screen up over a signed-in app.
+        guard let tabBar, tabBar.tab(holding: page) != nil else { return }
+        switch AppConfig.landing(of: landed) {
+        case .login: showLogin(); return
+        case .other: return
+        case .signedIn: break
+        }
+        preloader.rendered(path: tabBar.tab(holding: page)?.path)
         if !pathConfigurationReloaded {
             pathConfigurationReloaded = true
             SceneDelegate.loadPathConfiguration()
@@ -126,7 +130,7 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
 
     // MARK: Logins, other sites, the Widget-Zugang
 
-    /// The login screen takes over: Steuern sent a page to its login page (first launch, or the session is gone).
+    /// The Anmeldung takes over: Steuern sent a page to its login page (first launch, or the session is gone).
     func showLogin() {
         guard !(window?.rootViewController is LoginViewController) else { return }
         log.info("login screen")
