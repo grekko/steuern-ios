@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""This Session's simulators: create, boot under a Mac-wide cap, check mobile-mcp's agent port, shut down.
+"""This Session's simulators: create, boot on a Simulator Loan (or a local cap), check mobile-mcp's agent port, shut down.
 
     bin/simulator create <device> [<tag>]   creates "<Session> <device>[ <tag>]" (or reuses an available one of that
                                             name) on the newest runtime that offers <device> and actually creates,
@@ -7,13 +7,19 @@
                                             runtime on stderr and prints only the UDID on stdout:
                                             udid=$(bin/simulator create "iPhone 17")
     bin/simulator boot <udid>               boots it and returns once it is ready (simctl bootstatus, at most
-                                            SIMULATOR_BOOT_WAIT seconds, default 600). While SIMULATOR_CAP (default 2)
-                                            simulators are booted on this Mac it names who holds them and waits for
-                                            a slot, polling every 10 s up to SIMULATOR_BOOT_QUEUE seconds (default
-                                            540, under the Bash tool's 10 minutes), then exits 75: run it again
+                                            SIMULATOR_BOOT_WAIT seconds, default 600). Where the Command Center's
+                                            bin/cc exists it first borrows a 30-minute Simulator Loan (`bin/cc
+                                            simulator borrow`, which blocks in the Simulator Queue until one is
+                                            free): run boot with run_in_background. Without a Loan-lending bin/cc
+                                            (a Satellite) at most SIMULATOR_CAP (default 2) simulators may be
+                                            booted on this Mac: it names who holds them and waits for a slot,
+                                            polling every 10 s up to SIMULATOR_BOOT_QUEUE seconds (default 540),
+                                            then exits 75: run it again
+    bin/simulator return                    returns the Loan only (safari-touch down); a no-op without a lender
     bin/simulator port <udid>               exits 0 only when its devicekit agent's port appears exactly once;
                                             bin/mcp.py runs it before every call
-    bin/simulator down                      shuts down every booted simulator of this Session, at Handback
+    bin/simulator down                      shuts down every booted simulator of this Session and returns the
+                                            Loan, at Handback
     bin/simulator --self-test               against a fake xcrun and ps; boots nothing
 
 Rules:
@@ -21,9 +27,14 @@ Rules:
   simulator is this Session's when its name is the Session's name or starts with it plus a space. boot and port refuse
   any other; down touches no other.
 - Each booted simulator holds about 11 GB (2026-11-11: four took 44 GB and pushed the Mac into swap). Memory is
-  Mac-wide, so the cap counts every booted simulator on the Mac, any Project's, the user's Demo simulator included.
-  Count and boot run under one flock on SIMULATOR_LOCK (default ~/Library/Caches/bin-simulator.lock), so two Sessions
-  can't both pass at the cap. A simulator booted outside this script is counted, but takes no lock.
+  Mac-wide. The Command Center lends the Mac's simulators (ADR 0064): boot borrows a Loan from SIMULATOR_CC (default
+  ~/scm/grekko.command-center/bin/cc), boots within its 2 minutes, and takes no flock and no cap of its own; the Loan
+  ends on `down`, at `bin/cc done` or after 30 minutes, and the Command Center then shuts the simulator down. A Loan
+  covers one simulator named after its holder: a second one (a "... Probe") is not covered, so return the Loan and
+  borrow again: boot refuses while another simulator of this Session is up. No bin/cc, or a Satellite (a token file in
+  CC_SATELLITE_DIR, default ~/.cc-satellite, which bin/cc also looks for), leaves the local cap: it counts every booted simulator on the Mac, any Project's, the user's Demo simulator
+  included, and count and boot run under one flock on SIMULATOR_LOCK (default ~/Library/Caches/bin-simulator.lock),
+  so two Sessions can't both pass at the cap. A simulator booted outside this script is counted, but takes no lock.
 - Two agents can share one port (mobilecli before 1.0.27, G-SIM-13; it picks 13001-13200 at random and its free-port
   check misses the other's 127.0.0.1 bind); mobile-mcp then reads and taps the other simulator. Terminate only your own agent.
 - A runtime can be listed as available and still fail `simctl create` ("runtime path not found"): create tries the
@@ -31,8 +42,8 @@ Rules:
   set). An App whose tap coordinates were measured on one runtime pins it with SIMULATOR_RUNTIME (a newly installed
   runtime moves every check onto it).
 Exits: 0 ok, 1 failure or refusal, 2 usage, 3 port: the UDID is no simulator on this Mac (a real device),
-4 port: no agent runs yet (mobile-mcp's first call starts it), 75 cap still reached after the wait (run boot again; on a second 75
-in a row, follow its message). Python 3.9 compatible.
+4 port: no agent runs yet (mobile-mcp's first call starts it), 75 local cap still reached after the wait (run boot again;
+never with a Loan). Python 3.9 compatible.
 """
 import fcntl, json, os, re, subprocess, sys, tempfile, time
 
@@ -43,6 +54,7 @@ BOOT_WAIT = float(os.environ.get("SIMULATOR_BOOT_WAIT", "600"))
 QUEUE = float(os.environ.get("SIMULATOR_BOOT_QUEUE", "540"))  # under the Bash tool's 10 minutes
 POLL = float(os.environ.get("SIMULATOR_BOOT_POLL", "10"))
 PIN = os.environ.get("SIMULATOR_RUNTIME", "")
+CC = os.environ.get("SIMULATOR_CC", os.path.expanduser("~/scm/grekko.command-center/bin/cc"))
 LOCK = os.environ.get("SIMULATOR_LOCK", os.path.expanduser("~/Library/Caches/bin-simulator.lock"))
 AGENT = "com.mobilenext.devicekit-iosUITests.xctrunner"
 UP = ("Booted", "Booting")
@@ -130,7 +142,7 @@ def create(me, device, tag=None):
 
 
 def try_boot(me, udid):
-    """Boots udid if a slot is free: returns None, or the refusal text at the cap."""
+    """Boots udid if a slot is free under the local cap: returns None, or the refusal text at the cap."""
     os.makedirs(os.path.dirname(LOCK), exist_ok=True)
     with open(LOCK, "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -141,41 +153,84 @@ def try_boot(me, udid):
                 own_booted = [n for n in booted if mine(n, me)]
                 advice = ["Shut down one of yours (bin/simulator down)."] if own_booted else []
                 if len(own_booted) < len(booted):
-                    advice.append("Never shut down another Session's or the user's, unless the Main Operator used Go with on your Needs you entry (the exit-75 message says how).")
+                    advice.append("Never shut down another Session's or the user's.")
                 else:
                     advice.append("All holders are this Session's: shut one down unless a sibling agent will.")
                 return (f"{len(booted)} simulators are booted on this Mac, at most {CAP} may be (SIMULATOR_CAP): "
                         + ", ".join(f"{d['name']} ({d['udid']})" for d in devs if d["state"] in UP) + ". " + " ".join(advice))
-            p = run(XCRUN, "simctl", "boot", udid)
-            if p.returncode:
-                sys.exit(f"xcrun simctl boot {udid} failed: {p.stderr.strip()}")
+            simctl_boot(udid)
+
+
+def simctl_boot(udid):
+    p = run(XCRUN, "simctl", "boot", udid)
+    if p.returncode:
+        sys.exit(f"xcrun simctl boot {udid} failed: {p.stderr.strip()}")
+
+
+def lending():
+    """True where the Command Center lends simulators: its bin/cc exists and this is no Satellite (a machine with a token
+    file, the way bin/cc itself decides; a Satellite has a bin/cc, which refuses simulators)."""
+    token = os.path.join(os.environ.get("CC_SATELLITE_DIR", os.path.expanduser("~/.cc-satellite")), "token")
+    return os.path.isfile(CC) and not os.path.isfile(token)
+
+
+def lender(what):
+    p = run(CC, "simulator", what)
+    return p.returncode, (p.stdout + p.stderr).strip()
+
+
+def give_back():
+    if lending():
+        code, out = lender("return")
+        if code:
+            print(f"bin/cc simulator return failed (the Loan ends by itself within 30 minutes): {out}", file=sys.stderr)
 
 
 def boot(me, udid):
-    # at the cap: wait for a slot up to SIMULATOR_BOOT_QUEUE seconds, polling with the lock released
+    devs = devices()
+    own(udid, me, devs)
+    if not lending():
+        return start(me, udid, False)
+    others = [d["name"] for d in devs if d["state"] in UP and mine(d["name"], me) and d["udid"] != udid]
+    if others:  # borrowing again would only renew the Loan, which covers one simulator
+        sys.exit(f"A Loan covers one simulator and {', '.join(others)} is booted: run bin/simulator down first, then boot this one.")
+    code, out = lender("borrow")  # blocks in the Simulator Queue until the Loan is granted
+    if code:
+        sys.exit(f"bin/cc simulator borrow failed (exit {code}): {out}")
+    print(out, file=sys.stderr)
+    try:
+        return start(me, udid, True)
+    except SystemExit:  # a failed boot must not hold the Loan
+        give_back()
+        raise
+
+
+def start(me, udid, loan):
+    if loan:  # the Loan is the cap: no lock, no wait
+        if own(udid, me)["state"] not in UP:
+            simctl_boot(udid)
+    else:
+        wait_for_slot(me, udid)
+    return ready(udid)
+
+
+def wait_for_slot(me, udid):
+    # at the local cap: wait for a slot up to SIMULATOR_BOOT_QUEUE seconds, polling with the lock released
     deadline = time.monotonic() + QUEUE
     told = False
     while (refusal := try_boot(me, udid)):
         left = deadline - time.monotonic()
         if left <= 0:  # one last look at the deadline, so the time stated below is true
-            print(refusal + f" Still full after {QUEUE:g} s (SIMULATOR_BOOT_QUEUE): run it again, or in the background. "
-                  "If this is your second exit 75 in a row (about 20 minutes), then using the Command Center Home's "
-                  "bin/cc (never a bare cc): run bin/cc simulator holders and file one Needs you entry: bin/cc needs-main-operator '<sentence>' "
-                  "--recommend '<option>' --detail - with the complete holders output (every booted holder, its "
-                  "Session and Status). Recommend 'Shut down <exact holder name>' only for an idle, handed-back or "
-                  "ended Session's holder or the Main Operator's Demo simulator (Demo <device>), else 'Keep waiting'. "
-                  "Once the Main Operator uses Go with on that entry's card, run bin/cc simulator shutdown "
-                  "'<exact holder name>' --go-with <id> within 20 minutes; it shuts down only that simulator and "
-                  "logs it; an answer in chat doesn't authorize it, so ask them to use Go with. Then run "
-                  "bin/simulator boot again. If still blocked after another 20 minutes, or the shutdown is refused "
-                  "as expired, ask again: close the previous entry with bin/cc needs-main-operator --done <id>, then "
-                  "file a fresh one with the current holders output.",
+            print(refusal + f" Still full after {QUEUE:g} s (SIMULATOR_BOOT_QUEUE): run it again, or in the background.",
                   file=sys.stderr)
-            return 75  # EX_TEMPFAIL: try again later
+            sys.exit(75)  # EX_TEMPFAIL: try again later
         if not told:
             print(refusal + f" Waiting up to {QUEUE:g} s for a free slot.", file=sys.stderr)
             told = True
         time.sleep(min(POLL, left))
+
+
+def ready(udid):
     # the lock is released: other Sessions needn't wait for this boot to finish
     try:
         p = run(XCRUN, "simctl", "bootstatus", udid, timeout=BOOT_WAIT)
@@ -217,6 +272,7 @@ def down(me):
                 failed = 1
             else:
                 print(f'Shut down {d["name"]} ({d["udid"]})')
+    give_back()
     return failed
 
 
@@ -230,6 +286,9 @@ def main(argv):
         return {"boot": boot, "port": port}[cmd](session(), args[0])
     if cmd == "down" and not args:
         return down(session())
+    if cmd == "return" and not args:
+        give_back()
+        return 0
     print(__doc__, file=sys.stderr)
     return 2
 
@@ -258,6 +317,16 @@ if a[1] == "create":
 '''
 
 
+# a fake bin/cc: logs its arguments, borrow answers FAKE_CC_BORROW (exit code) with FAKE_CC_MSG, return exits FAKE_CC_RETURN
+FAKE_CC = r'''#!/bin/sh
+echo "$*" >> "$FAKE_DIR/cc.log"
+case "$2" in
+  borrow) echo "${FAKE_CC_MSG:-Loan due 12:30}"; exit "${FAKE_CC_BORROW:-0}" ;;
+  return) [ -n "$FAKE_CC_MSG" ] && echo "$FAKE_CC_MSG" >&2; exit "${FAKE_CC_RETURN:-0}" ;;
+esac
+'''
+
+
 def self_test():
     failures = []
     with tempfile.TemporaryDirectory() as t:
@@ -271,9 +340,15 @@ def self_test():
         ps = os.path.join(t, "ps")
         os.chmod(xcrun, 0o755)
         env = {k: v for k, v in os.environ.items() if k not in ("SIMULATOR_CAP", "SIMULATOR_RUNTIME", "SIMULATOR_BOOT_WAIT")}
-        env.update(SIMULATOR_BOOT_QUEUE="0", SIMULATOR_BOOT_POLL="0.2", XCRUN=xcrun, PS=ps, FAKE_DIR=t, SIMULATOR_LOCK=os.path.join(t, "caches", "lock"))
+        env.update(SIMULATOR_BOOT_QUEUE="0", SIMULATOR_BOOT_POLL="0.2", XCRUN=xcrun, PS=ps, FAKE_DIR=t, SIMULATOR_LOCK=os.path.join(t, "caches", "lock"),
+                   SIMULATOR_CC=os.path.join(t, "no-such-cc"),  # no bin/cc: the local cap, whatever this Mac has
+                   CC_SATELLITE_DIR=os.path.join(t, "no-token"))  # and no Satellite token unless a case sets one
+        cc = os.path.join(t, "cc")
+        with open(cc, "w") as f:
+            f.write(FAKE_CC)
+        os.chmod(cc, 0o755)
 
-        def case(label, devs, args, code, calls=None, out=(), err=(), runtimes=None, ps_out="", later=None, **extra):
+        def case(label, devs, args, code, calls=None, out=(), err=(), runtimes=None, ps_out="", later=None, cc_calls=None, **extra):
             with open(os.path.join(t, "devices.json"), "w") as f:
                 by_runtime = {}
                 for u, n, s, *r in devs:  # a fourth element names the device's runtime, default iOS 26.5
@@ -285,7 +360,7 @@ def self_test():
             with open(ps, "w") as f:
                 f.write("#!/bin/sh\ncat <<'EOF'\n" + ps_out + "EOF\n")
             os.chmod(ps, 0o755)
-            for stale in ("log", "later.json", "looks"):
+            for stale in ("log", "later.json", "looks", "cc.log"):
                 if os.path.exists(os.path.join(t, stale)):
                     os.remove(os.path.join(t, stale))
             if later:
@@ -295,7 +370,9 @@ def self_test():
             p = subprocess.run([sys.executable, os.path.abspath(__file__), *args], capture_output=True, text=True,
                                cwd=repo, env=dict(env, **extra))
             log = open(os.path.join(t, "log")).read().splitlines() if os.path.exists(os.path.join(t, "log")) else []
+            lender = open(os.path.join(t, "cc.log")).read().splitlines() if os.path.exists(os.path.join(t, "cc.log")) else []
             bad = [f"exit {p.returncode}, want {code}"] if p.returncode != code else []
+            bad += [f"cc calls {lender}, want {cc_calls}"] if cc_calls is not None and lender != cc_calls else []
             bad += [f"calls {log}, want {calls}"] if calls is not None and log != calls else []
             bad += [f"stdout lacks {s!r}" for s in out if s not in p.stdout]
             bad += [f"stderr lacks {s!r}" for s in err if s not in p.stderr]
@@ -321,11 +398,8 @@ def self_test():
                  err=["Waiting up to 5 s", "Demo iPhone 17"], later=[A, other], SIMULATOR_BOOT_QUEUE="5")
         if p.stderr.count("Demo iPhone 17") != 1:
             failures.append(f"queue: holders named {p.stderr.count('Demo iPhone 17')} times, want once")
-        p = case("queue: never frees", full, ["boot", "A"], 75, [], err=["Waiting up to 1 s", "Still full after 1 s", "second exit 75 in a row", "Needs you entry", "bin/cc needs-main-operator", "bin/cc simulator holders", "--detail -", "bin/cc simulator shutdown", "--go-with", "Go with", "--done"],
-             SIMULATOR_BOOT_QUEUE="1")
-        for bad in ("xcrun simctl shutdown", "herdr agent list"):
-            if bad in p.stderr:
-                failures.append(f"queue: never frees: message still says {bad!r}")
+        case("queue: never frees", full, ["boot", "A"], 75, [], err=["Waiting up to 1 s", "Still full after 1 s", "run it again"],
+             SIMULATOR_BOOT_QUEUE="1", cc_calls=[])
         case("own booted at the cap", [("A", f"{me} iPhone 17", "Booted"), other, ("C", "x", "Booted")], ["boot", "A"], 0,
              ["simctl bootstatus A"])
         case("own Booting: waits, no second boot", [("A", f"{me} iPhone 17", "Booting"), other], ["boot", "A"], 0,
@@ -340,6 +414,42 @@ def self_test():
              SIMULATOR_CAP="3")
         case("SIMULATOR_CAP=0", [A], ["boot", "A"], 75, [], SIMULATOR_CAP="0")
         case("simctl boot fails", [("F2", f"{me} iPad", "Shutdown")], ["boot", "F2"], 1, ["simctl boot F2"], err=["refused"])
+        # a Loan (fake bin/cc): borrow first, then boot with no cap and no lock; down and return give it back
+        L = dict(SIMULATOR_CC=cc)
+        fresh = os.path.join(t, "loan-caches", "lock")
+        case("loan: borrows, boots past the local cap", full, ["boot", "A"], 0, ["simctl boot A", "simctl bootstatus A"],
+             err=["Loan due 12:30"], cc_calls=["simulator borrow"], SIMULATOR_LOCK=fresh, **L)
+        if os.path.exists(os.path.dirname(fresh)):
+            failures.append("loan: took the flock")
+        case("loan: refused borrow boots nothing", [A], ["boot", "A"], 1, [], err=["borrow failed", "queue is gone"],
+             cc_calls=["simulator borrow"], FAKE_CC_BORROW="3", FAKE_CC_MSG="queue is gone", **L)
+        case("loan: failed boot returns it", [("F2", f"{me} iPad", "Shutdown")], ["boot", "F2"], 1, ["simctl boot F2"],
+             cc_calls=["simulator borrow", "simulator return"], **L)
+        case("loan: foreign simulator borrows nothing", [("E", f"{me}-x iPhone 17", "Shutdown")], ["boot", "E"], 1, [],
+             cc_calls=[], **L)
+        # a Satellite has a bin/cc but a token file: the local cap, with no call to the Core at all
+        sat = os.path.join(t, "sat")
+        os.makedirs(sat, exist_ok=True)
+        open(os.path.join(sat, "token"), "w").close()
+        case("loan: a Satellite boots under the local cap, calls nothing", [A, other], ["boot", "A"], 0, ["simctl boot A", "simctl bootstatus A"],
+             cc_calls=[], CC_SATELLITE_DIR=sat, **L)
+        case("loan: a Satellite's full cap exits 75", full, ["boot", "A"], 75, [], cc_calls=[], CC_SATELLITE_DIR=sat, **L)
+        case("loan: a Satellite's down calls nothing", [("A", f"{me} iPhone 17", "Booted")], ["down"], 0, ["simctl shutdown A"],
+             cc_calls=[], CC_SATELLITE_DIR=sat, **L)
+        case("loan: no token file means a Core, though the dir exists", [A, other], ["boot", "A"], 0, None,
+             cc_calls=["simulator borrow"], CC_SATELLITE_DIR=t, **L)
+        case("loan: a second simulator of this Session is refused", [A, ("D", f"{me} iPad", "Booted")], ["boot", "A"], 1, [],
+             err=["covers one simulator", "bin/simulator down first"], cc_calls=[], **L)
+        case("loan: own Booted simulator borrows once, boots nothing", [("A", f"{me} iPhone 17", "Booted"), other, ("C", "x", "Booted")],
+             ["boot", "A"], 0, ["simctl bootstatus A"], cc_calls=["simulator borrow"], **L)
+        case("return with no bin/cc: exit 0, no call", [A], ["return"], 0, [], cc_calls=[])
+        case("return on a Satellite: exit 0, no call", [A], ["return"], 0, [], cc_calls=[], CC_SATELLITE_DIR=sat, **L)
+        case("loan: down returns it", [("A", f"{me} iPhone 17", "Booted")], ["down"], 0, ["simctl shutdown A"],
+             cc_calls=["simulator return"], **L)
+        case("loan: return alone", [("A", f"{me} iPhone 17", "Booted")], ["return"], 0, [], cc_calls=["simulator return"], **L)
+        case("loan: a failed return warns, down still succeeds", [A], ["down"], 0, [], err=["return failed", "no loan"],
+             cc_calls=["simulator return"], FAKE_CC_RETURN="1", FAKE_CC_MSG="no loan", **L)
+        case("no bin/cc: down and return are quiet", [("A", f"{me} iPhone 17", "Booted")], ["down"], 0, ["simctl shutdown A"], cc_calls=[])
         # never another Session's: a name merely starting with the Session's name is another Session's
         case("foreign refused", [("E", f"{me}-x iPhone 17", "Shutdown")], ["boot", "E"], 1, [], err=["not this Session's"])
         case("unknown udid", [A], ["boot", "X"], 1, [], err=["No simulator X"])
