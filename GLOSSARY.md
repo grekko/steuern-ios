@@ -3,7 +3,7 @@
 Terms of the Steuern web app (Jahr, Buchung, Offene Buchung, Fälligkeit, Übersicht, Erstattung, …) mean what `~/scm/grekko.steuern/GLOSSARY.md` says; this file holds only what the app adds. Definitions in English, the UI's German term in bold.
 
 **Steuern-App**:
-This iPhone app: the Steuern web UI in a Hotwire Native shell, plus the Fällig-Widget.
+This iPhone and iPad app: the Steuern web UI in a Hotwire Native shell, plus the Fällig-Widget.
 _Avoid_: Steuern iOS (the repo and Project name), companion
 
 **Fällig-Widget**:

@@ -18,7 +18,7 @@ The answer and its rules are in `README.md`, "Contract with Steuern", section 4.
    - Stored `AfterFirstUnlockThisDeviceOnly`.
    - The app writes it; the extension only reads it. No App Group, no widget configuration parameter, nothing in the binary.
    - At every launch the app deletes the accounts `cf-access-client-id` and `cf-access-client-secret`, which builds before ADR 0002 wrote, so no service token stays on the iPhone.
-2. **One widget kind, two sizes**, small and medium. iPhone only.
+2. **One widget kind, two sizes**, small and medium. iPhone and iPad (ADR 0004).
 3. **Text as the web's:**
    - Amounts as Steuern's `euro` helper shows them, with cents: „1.234,56 €", „−250,00 €", „Betrag offen" when there is no Betrag.
    - Dates as „10.03.", with the year only when it isn't the current one („10.03.2031").

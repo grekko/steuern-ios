@@ -27,7 +27,7 @@ Left out of v1, each defaulted in `decisions.md`:
 - push (Steuern has no reminders by its own spec);
 - Live Activities (nothing in Steuern runs over minutes or hours);
 - Lock Screen widgets and actions;
-- iPad.
+- ~~iPad~~ (added by ADR 0004).
 
 ## Contract with Steuern
 

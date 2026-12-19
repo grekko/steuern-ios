@@ -8,7 +8,7 @@ Specification approved by the Main Operator on 2026-12-13 as written, with its d
 
 1. **Hotwire Native iOS, latest release via SPM**, pinned exactly. Checked at the start of Implementation on GitHub `hotwired/hotwire-native-ios`.
 2. **Targets:**
-   - the app `de.grekko.steuern-ios`, display name "Steuern", iPhone only (`TARGETED_DEVICE_FAMILY 1`);
+   - the app `de.grekko.steuern-ios`, display name "Steuern", iPhone and iPad (`TARGETED_DEVICE_FAMILY 1,2`, ADR 0004);
    - one WidgetKit extension `de.grekko.steuern-ios.FaelligWidget`, folder `FaelligWidget/`.
 3. **`Packages/SteuernKit`** holds everything that is not UIKit, WebKit or WidgetKit glue, test-first:
    - which tab a path belongs to;
@@ -33,7 +33,7 @@ Specification approved by the Main Operator on 2026-12-13 as written, with its d
 2. **Push (a reminder some days before a Fälligkeit, or for a USt-VA still without a Betrag)?** Not in v1. Steuern's own spec has "No reminders or e-mails: the Finanzamt debits by direct debit; the Übersicht shows what is coming". The widget covers that.
 3. **Live Activities?** None. Nothing in Steuern runs over minutes or hours.
 4. **Lock Screen widget (`accessoryRectangular`: the next Fälligkeit) or Lock Screen actions?** Not in v1. The amounts would sit on the Lock Screen, and there is no action worth a Face ID prompt there. Adding it later is a small change to the same widget.
-5. **iPad?** Not in v1. depot-ios added iPad later (its ADR 0005), and the same can happen here.
+5. **iPad?** ~~Not in v1.~~ Added on 2026-12-19 by ADR 0004.
 
 ## Corrections during Implementation
 

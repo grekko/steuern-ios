@@ -23,6 +23,12 @@ No match, or several apart: it taps nothing, prints what is there and exits 1. A
 lists until the match sits at the same spot twice in a row, for up to 10 s ($MCP_TIMEOUT if lower); a match still
 moving then isn't tapped (exit 1). Check-docs name elements this way: recorded
 positions go stale with every layout change.
+Clipboard: `clipboard '{"text": "<token>"}'` (simulators only; text is one word, no whitespace) puts text on the simulator's
+clipboard and reads it back. `xcrun simctl pbcopy`, `pbpaste` and `pbsync` aren't reliable (G-SIM-15: a segfault on one Mac,
+rc 0 with nothing copied on another day, and working on the same Mac later), so it serves one page from 127.0.0.1, opens it with `simctl openurl`, taps its button (the page
+calls navigator.clipboard.writeText, then readText) and compares what the page read with the text: exit 1 when they differ.
+No address bar is involved, so no autocomplete. Safari stays in front: launch your App again in the same call
+(`mobile_launch_app '{"packageName": "<bundle id>"}'`) before tapping its Paste button.
 Sets DO_NOT_TRACK=1 for the server and mobilecli: it turns mobile-mcp's telemetry off (since 1.0.18).
 Port guard (mobilecli 1.0.27 fixed the shared port, G-SIM-13;
 keep this while any App on the Mac runs an older pin): on a simulator, it checks `simulator port <udid>`
@@ -56,10 +62,10 @@ just started (above); 130/143 stopped by SIGINT/SIGTERM.
 Needs the Bash sandbox off. Commit it to the App repo's bin/: the scratchpad is wiped on reboot.
 Tools: mobile_list_elements_on_screen, mobile_click_on_screen_at_coordinates, mobile_type_keys,
 mobile_swipe_on_screen, mobile_double_tap_on_screen, mobile_drag_on_screen (x1, y1, x2, y2),
-mobile_launch_app, mobile_take_screenshot, and `tap` (above). On a simulator, screenshots are more reliable
+mobile_launch_app, mobile_take_screenshot, and `tap` and `clipboard` (above). On a simulator, screenshots are more reliable
 with `xcrun simctl io <udid> screenshot f.png`.
 """.replace("MOBILE_MCP", MOBILE_MCP).replace("{mobilecli}", MOBILECLI)
-import json, os, queue, re, shlex, signal, subprocess, sys, tempfile, threading, time
+import http.server, json, os, queue, re, shlex, signal, subprocess, sys, tempfile, threading, time
 
 LIST = "mobile_list_elements_on_screen"
 CLICK = "mobile_click_on_screen_at_coordinates"
@@ -84,6 +90,35 @@ def app_alerts():
     """{title: button to tap} of the alerts iOS raises for the App, titled with its display name."""
     return {title: button for n in display_names() for title, button in (
         (f"“{n}” Would Like to Send You Notifications", "Allow"), (f"Open in “{n}”?", "Open"))}
+
+
+XCRUN = os.environ.get("XCRUN", "xcrun")
+# the page copies on a tap (writeText needs one), then reads the clipboard back and shows it: the script compares
+CLIP_PAGE = ("<!doctype html><meta name=viewport content='width=device-width'><body style='font-size:28px'>"
+             "<button style='font-size:28px;padding:20px' onclick=go()>__BUTTON__</button><p id=o>idle</p>"
+             "<script>var t=__TEXT__;function go(){navigator.clipboard.writeText(t).then(function(){"
+             "return navigator.clipboard.readText()}).then(function(r){o.textContent='read:'+r},"
+             "function(e){o.textContent='error:'+e})}</script>")
+
+
+def serve(text, button):
+    """Serves the clipboard page for text on 127.0.0.1 (a free port), on a thread; returns the server."""
+    page = CLIP_PAGE.replace("__BUTTON__", button).replace("__TEXT__", json.dumps(text).replace("<", "\\u003c")).encode()
+
+    class Page(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(page)))
+            self.end_headers()
+            self.wfile.write(page)
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Page)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
 
 
 NAMES = ("text", "label", "name", "identifier")  # what `tap` matches
@@ -152,7 +187,18 @@ for line in sys.stdin:
             reply = {"result": {"isError": True, "content": [{"type": "text", "text": "timed out waiting for WebDriverAgent"}]}}
         else:
             text = json.dumps(args, sort_keys=True)
-            if args.get("format") == "json":
+            clip = os.environ.get("FAKE_CLIPBOARD")  # the clipboard page: its button, and after a click what it read
+            if name == "mobile_click_on_screen_at_coordinates":
+                open(os.environ["FAKE_DIR"] + "/clicked", "w").close()
+            if clip is not None and args.get("format") == "json":
+                import re
+                page = open(os.environ["FAKE_DIR"] + "/page").read()
+                box = {"x": 8, "y": 70, "width": 300, "height": 76}
+                els = [{"ref": "@e4", "type": "Button", "coordinates": box, "label": re.search(r"onclick=go\(\)>(.*?)</button>", page).group(1)}]
+                if clip != "never" and os.path.exists(os.environ["FAKE_DIR"] + "/clicked"):
+                    els.append({"type": "StaticText", "coordinates": dict(box, y=175), "label": "read:" + clip})
+                text = "Found these elements on screen: " + json.dumps(els)
+            elif args.get("format") == "json":
                 screens = os.environ["FAKE_ELEMENTS"].splitlines()
                 n = open(os.environ["FAKE_DIR"] + "/lists", "a+")
                 n.write("."); n.seek(0)
@@ -173,6 +219,18 @@ for line in sys.stdin:
                     sys.exit("caller tapped while a prompt still covered the app")
             reply = {"result": {"content": [{"type": "text", "text": text}]}}
     print(json.dumps({"jsonrpc": "2.0", "id": msg["id"], **reply}), flush=True)
+'''
+
+# `xcrun simctl openurl <udid> <url>`: logs the call and saves the page it opens (or fails with $FAKE_XCRUN_FAIL)
+FAKE_XCRUN = r'''#!%s
+import os, sys, urllib.request
+d = os.environ["FAKE_DIR"]
+open(d + "/openurl", "a").write(" ".join(sys.argv[1:]) + "\n")
+if os.environ.get("FAKE_XCRUN_HANG"):
+    import time; time.sleep(60)
+if os.environ.get("FAKE_XCRUN_FAIL"):
+    sys.stderr.write("Unable to boot\n"); sys.exit(1)
+open(d + "/page", "wb").write(urllib.request.urlopen(sys.argv[4], timeout=10).read())
 '''
 
 # `agent install`: prints $FAKE_INSTALL and exits $FAKE_INSTALL_CODE; "hang" waits until SIGTERM, then prints
@@ -228,6 +286,10 @@ def self_test():
         with open(sim, "w") as f:
             f.write(FAKE_SIMULATOR % sys.executable)
         os.chmod(sim, 0o755)
+        xcrun = os.path.join(tmp, "xcrun")
+        with open(xcrun, "w") as f:
+            f.write(FAKE_XCRUN % sys.executable)
+        os.chmod(xcrun, 0o755)
         cli = os.path.join(tmp, "mobilecli.py")
         with open(cli, "w") as f:
             f.write(FAKE_MOBILECLI)
@@ -242,13 +304,13 @@ def self_test():
             return open(path).read().splitlines() if os.path.exists(path) else []
 
         def clear():
-            for name in ("started", "tools", "args", "ports", "mobilecli", "pids", "env", "home", "lists"):
+            for name in ("started", "tools", "args", "ports", "mobilecli", "pids", "env", "home", "lists", "openurl", "page", "clicked"):
                 if os.path.exists(os.path.join(tmp, name)):
                     os.remove(os.path.join(tmp, name))
 
         def env_for(**extra):
             env = {**os.environ, "MCP_SERVER": fake_cmd, "MCP_DEVICE": dev, "FAKE_DIR": tmp, "SIMULATOR_BIN": sim,
-                   "FAKE_PORT": "0", "PROJECT_YML": yml,
+                   "FAKE_PORT": "0", "PROJECT_YML": yml, "XCRUN": xcrun,
                    "MCP_MOBILECLI": f"{shlex.quote(sys.executable)} {shlex.quote(cli)}", **extra}
             return {k: v for k, v in env.items() if v is not None}
 
@@ -442,6 +504,34 @@ def self_test():
         r = run(click, "{}", MCP_TIMEOUT="soon")
         assert r.returncode == 1 and "MCP_TIMEOUT" in r.stderr and read("started") == [], r
 
+        # clipboard: serves a page, opens it, taps its button, compares what the page read back with the text
+        def clipboard(text, read, **env):
+            return run("clipboard", json.dumps({"text": text}), FAKE_CLIPBOARD=read, MCP_TIMEOUT="5", **env)
+
+        r = clipboard("stub-token_1", "stub-token_1")
+        assert r.returncode == 0 and "[clipboard] 12 characters on the clipboard, read back and equal" in r.stdout, r
+        assert re.fullmatch(rf"simctl openurl {dev} http://127\.0\.0\.1:\d+/", read("openurl")[0]) and len(read("openurl")) == 1, read("openurl")
+        assert read("tools")[3:] == [click, LIST], read("tools")  # the prompt check, two settling listings, the tap, the read-back
+        assert 'var t="stub-token_1";' in open(os.path.join(tmp, "page")).read()
+        r = clipboard("a</script><b>", "a</script><b>")  # the text can't end the page's script
+        page = open(os.path.join(tmp, "page")).read()
+        assert r.returncode == 0 and page.count("</script>") == 1 and 'var t="a\\u003c/script>\\u003cb>";' in page, (r, page)
+        r = clipboard("stub", "other")  # the page read something else: the clipboard is not set
+        assert r.returncode == 1 and "the page read ['read:other'], not the text" in r.stdout, r
+        r = clipboard("stub", "never")  # the page never answered
+        assert r.returncode == 1 and "the page read nothing, not the text" in r.stdout, r
+        r = clipboard("stub", "stub", FAKE_XCRUN_FAIL="1")  # openurl fails: no tap
+        assert r.returncode == 1 and "openurl" in r.stderr and "Unable to boot" in r.stderr and read("tools") == [LIST], (r, read("tools"))
+        r = clipboard("stub", "stub", FAKE_XCRUN_HANG="1")  # openurl hangs: stops at the limit, no tap
+        assert r.returncode == 1 and "openurl" in r.stderr and "gave no answer within 5 s" in r.stderr and read("tools") == [LIST], (r, read("tools"))
+        r = clipboard("stub", "stub", FAKE_XCRUN_HANG="1", MCP_DEADLINE="3")  # the run's cap ends it first
+        assert r.returncode == 1 and "the run's 3 s ran out during openurl" in r.stderr and read("tools") == [LIST], (r, read("tools"))
+        r = clipboard("stub", "stub", FAKE_PORT="3")  # a real iPhone has no openurl
+        assert r.returncode == 1 and "simulators only" in r.stderr and read("openurl") == [], r
+        for bad in ('{"text": "a b"}', '{"text": ""}', '{"text": 1}', '{"x": "a"}'):
+            r = run("ok", "{}", "clipboard", bad)
+            assert r.returncode == 1 and "takes" in r.stderr and read("started") == [], (bad, r)
+
         def alive(pid):
             try:
                 os.kill(pid, 0)
@@ -569,6 +659,8 @@ def main():
         (key, value), = args.items() if len(args) == 1 else ((None, None),)
         if tool == "tap" and not (key in ("label", "field") and isinstance(value, str) and value):
             sys.exit(f"""mcp.py: argument {n} (tap) takes '{{"label": "…"}}' or '{{"field": "<placeholder>"}}'. Nothing was run.""")
+        if tool == "clipboard" and not (key == "text" and isinstance(value, str) and re.fullmatch(r"\S+", value)):
+            sys.exit(f"""mcp.py: argument {n} (clipboard) takes '{{"text": "<one word, no whitespace>"}}'. Nothing was run.""")
         calls.append((tool, args))
     simulator = os.environ.get("SIMULATOR_BIN") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "simulator")
     guard = True  # until `port` says this is no simulator
@@ -874,7 +966,17 @@ def main():
                     f"only for a tool that is slow by nature.")
         return result
 
-    def tap(by, label):
+    def screen(what, tail):
+        """The screen's elements (mobile-mcp's JSON listing); stops with tail when it can't be read."""
+        texts = []
+        if run_tool(LIST, {"format": "json"}, texts):
+            stop(1, f"mcp.py: {what}: the screen couldn't be listed: {tail}")
+        try:
+            return json.loads(texts[0][texts[0].index("["):])
+        except (ValueError, IndexError):
+            stop(1, f"mcp.py: {what}: the screen listing wasn't JSON: {tail} It began: {''.join(texts)[:200]!r}")
+
+    def tap(by, label, settle=SETTLE):
         """Taps the element of that name (`by` is "label", or "field" for an empty text field's placeholder); returns whether the click failed."""
         def spot(e):
             c = e["coordinates"]
@@ -904,16 +1006,9 @@ def main():
             controls = [f for f in found if any(kind(m) in CONTROLS and holds(m, spot(f)) for m in every)]
             return controls if len(found) > 1 and len(controls) == 1 else found
 
-        deadline, last = until(min(limit, SETTLE)), None
+        deadline, last = until(min(limit, settle)), None
         while True:
-            texts = []
-            if run_tool(LIST, {"format": "json"}, texts):
-                stop(1, f"mcp.py: tap {label!r}: the screen couldn't be listed: tapped nothing, ran no further tool.")
-            try:
-                elements = json.loads(texts[0][texts[0].index("["):])
-            except (ValueError, IndexError):
-                stop(1, f"mcp.py: tap {label!r}: the screen listing wasn't JSON: tapped nothing, ran no further tool. "
-                        f"It began: {''.join(texts)[:200]!r}")
+            elements = screen(f"tap {label!r}", "tapped nothing, ran no further tool.")
             found = matches(elements)
             now = spot(found[0]) if len(found) == 1 else None
             still = now is not None and now == last
@@ -931,11 +1026,47 @@ def main():
             stop(1, f"mcp.py: tap {label!r}: {head} that name: tapped nothing, ran no further tool. "
                     f"{'They are' if found else 'On screen'}:", *there or ["  (no named elements)"])
         if not still:
-            stop(1, f"mcp.py: tap: {label!r} kept moving for {min(limit, SETTLE):g} s: tapped nothing, ran no further "
+            stop(1, f"mcp.py: tap: {label!r} kept moving for {min(limit, settle):g} s: tapped nothing, ran no further "
                     f"tool.")
         x, y = spot(found[0])
         print(f"[tap] {label!r}: {found[0]['type']} at {x:g},{y:g}")
         return run_tool(CLICK, {"ref": found[0]["ref"]} if found[0].get("ref") else {"x": x, "y": y})
+
+    def clipboard(text):
+        """Puts text on the simulator's clipboard through a page in Safari and checks it; returns whether it failed."""
+        if not guard:
+            stop(1, "mcp.py: clipboard works on simulators only (it opens Safari with `xcrun simctl openurl`): ran nothing.")
+        button = f"Copy to clipboard {os.urandom(2).hex()}"  # the page's one button, plus a code per run: the last run's page may still be up
+        server = serve(text, button)
+        try:
+            url = f"http://127.0.0.1:{server.server_port}/"
+            if over():
+                ran_out("before the clipboard page was opened")
+            wait = until(limit) - time.monotonic()  # within the run's cap, never longer
+            try:
+                opened = subprocess.run([XCRUN, "simctl", "openurl", device, url], capture_output=True, text=True,
+                                        timeout=wait)
+            except subprocess.TimeoutExpired:
+                if over():
+                    ran_out("during openurl")
+                stop(1, f"mcp.py: `xcrun simctl openurl {device}` gave no answer within {wait:.0f} s: ran no further tool.")
+            if opened.returncode:
+                stop(1, f"mcp.py: `xcrun simctl openurl {device} {url}` failed: {opened.stderr.strip()}",
+                     "ran no further tool.")
+            if tap("label", button, settle=60):  # Safari moves the page once while it loads, and a listing takes 7-20 s then
+                return True
+            deadline, shown = until(min(limit, SETTLE)), set()
+            while not shown and time.monotonic() < deadline:  # the page answers a moment after the tap
+                time.sleep(0.5)
+                shown = {str(e[k]) for e in screen("clipboard", "ran no further tool.") for k in NAMES
+                         if str(e.get(k, "")).startswith(("read:", "error:"))}
+        finally:
+            server.shutdown()
+        if shown == {"read:" + text}:
+            print(f"[clipboard] {len(text)} characters on the clipboard, read back and equal")
+            return False
+        print(f"[clipboard] the page read {sorted(shown) or 'nothing'}, not the text: the clipboard is not set")
+        return True
 
     if call(0, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
                               "clientInfo": {"name": "mcp.py", "version": "0"}}, "initialize",
@@ -948,8 +1079,13 @@ def main():
 
     failed = False
     for tool, args in calls:
-        answer_prompts(tool in TAP_TOOLS or tool == "tap")
-        failed |= tap(*args.popitem()) if tool == "tap" else run_tool(tool, args)
+        answer_prompts(tool in TAP_TOOLS or tool in ("tap", "clipboard"))
+        if tool == "tap":
+            failed |= tap(*args.popitem())
+        elif tool == "clipboard":
+            failed |= clipboard(args["text"])
+        else:
+            failed |= run_tool(tool, args)
 
     shutdown()
     sys.exit(1 if failed else 0)

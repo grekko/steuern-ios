@@ -25,6 +25,7 @@ How to run and check the App on a simulator. Logic in `Packages/SteuernKit` is c
 6. **Logs:** `xcrun simctl spawn "$udid" log show --info --last 5m --predicate 'subsystem == "de.grekko.steuern-ios"'`.
 7. **The stored tab list:** `xcrun simctl spawn "$udid" defaults read de.grekko.steuern-ios` doesn't show it (QA, 2026-12-16). Check it by launching with the stub stopped (row AB-3 (stored)).
 8. **Fresh sign-in:** `curl http://localhost:<port>/__logout` drops every Access token and session on the stub.
+9. **iPad:** `bin/simulator create "iPad Pro 13-inch (M5)"`. Set Settings › Multitasking & Gestures › Full Screen Apps first, or the app opens at its remembered window size and taps miss in a windowed app (G-SIM-6). Rotate with `mobile_set_orientation` (`portrait`, `landscape`).
 
 ## The Widget-Zugang on the simulator
 
@@ -64,6 +65,7 @@ Run against the stub. Spec IDs: `docs/spec/browse.md` and `docs/spec/widget.md`.
 | AB-4 | Übersicht › „Zum Finanzamt" | Finanzamt tab selected; no page pushed on the Übersicht |
 | AB-6 | Finanzamt › „Neue Buchung" › Speichern | Sheet opens; it closes, Finanzamt shows „Gespeichert." |
 | AB-6 (422) | „Neue Buchung", fill „fehler", Speichern | Sheet stays with „Fehler: bitte prüfen." |
+| iPad (ADR 0004) | iPad, portrait and landscape: sign in, Jahre › Notiz, then Jahre › 2026 and Widget-Zugang | Tabs at the top, title at the leading edge, a pushed page's back button next to it, the Jahr sheet and Widget-Zugang as centred panels, a sheet's first line below its bar |
 | AB-7 | Finanzamt › „Gebucht" | Same page, „Als gebucht markiert." |
 | AB-8 | „Bearbeiten" › „Löschen" | Native alert „Wirklich löschen?" |
 | AB-11 | Open `/kaputt` through a link (or stop the stub) | „Keine Verbindung", „Erneut versuchen" reloads |
@@ -79,6 +81,10 @@ Run against the stub. Spec IDs: `docs/spec/browse.md` and `docs/spec/widget.md`.
 | FW-2 wide | Stub with `STUB_WIDGET_PAYLOAD` holding six-digit Beträge | The date column stays in place; a wide Betrag shrinks |
 
 ## Last run
+
+2026-12-19, iPad Pro 13-inch (M5) and iPhone 17, iOS 27, `bin/stub-server`, after ADR 0004 and the sheet-inset fix. Passed: the iPad row above in portrait and landscape; the Jahr sheet's H1 clear of the sheet's bar on iPad and iPhone (without `contentInsetAdjustmentBehavior = .never`). Not checked: the Fällig-Widget on an iPad Home Screen.
+
+Earlier runs:
 
 2026-12-14 (later), iPhone 17, iOS 27.0, `bin/stub-server`, after the widget was aligned with the Blueprint's pattern (3xx, Content-Type, sample, Keychain group from Info.plist, data-protection entitlement). Passed:
 - FW-9 on a fresh install: the paste saved the token with the group read from Info.plist (both built Info.plists hold `G42DG8HWAK.de.grekko.steuern-ios.shared`), and the small widget then showed the stub's answer through the no-redirect session (FW-1, small);

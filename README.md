@@ -1,6 +1,6 @@
 # Steuern iOS: the Steuern-App
 
-The Main Operator's iPhone app for Steuern (steuern.grekko.de): the whole web UI through Hotwire Native, plus the Fällig-Widget on the Home Screen with the next offene Buchungen. TestFlight only. Specification: `docs/spec/README.md`; terms: `GLOSSARY.md`; decisions: `docs/adr/`; agent rules: `AGENTS.md`.
+The Main Operator's iPhone and iPad app for Steuern (steuern.grekko.de): the whole web UI through Hotwire Native, plus the Fällig-Widget on the Home Screen with the next offene Buchungen. TestFlight only. Specification: `docs/spec/README.md`; terms: `GLOSSARY.md`; decisions: `docs/adr/`; agent rules: `AGENTS.md`.
 
 ## Kept deviations from the Blueprint
 
