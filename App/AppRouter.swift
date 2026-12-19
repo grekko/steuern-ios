@@ -86,7 +86,7 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     }
 
     /// A page put into `parent`'s stack: the Übersicht's stack gets the Widget-Zugang button (AB-15); a sheet keeps
-    /// its first line clear of its bar and doesn't let a scroll grow it (G-HSHEET-4).
+    /// its first line clear of its bar (web safe-area padding, G-HSHEET-4) and doesn't let a scroll grow it.
     func fit(_ page: PageViewController, into parent: UIViewController) {
         if let uebersicht, parent === tabBar?.navigator(uebersicht)?.rootViewController {
             let item = UIBarButtonItem(image: UIImage(systemName: "key"), primaryAction: UIAction { [weak self] _ in
@@ -97,7 +97,6 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
         } else if tabBar?.isSheetStack(parent) == true {
             page.additionalSafeAreaInsets.top = 16
             page.sheetPresentationController?.prefersScrollingExpandsWhenScrolledToEdge = false
-            page.visitableView.webView?.scrollView.contentInsetAdjustmentBehavior = .never
         }
     }
 

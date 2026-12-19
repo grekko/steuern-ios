@@ -1,6 +1,6 @@
 # AGENTS.md
 
-This repo builds the iPhone App Steuern iOS (display name "Steuern"): the Steuern web app's Companion App for the Main Operator, bundle `de.grekko.steuern-ios`, team `G42DG8HWAK`. It wraps the Steuern web app (`~/scm/grekko.steuern`, `https://steuern.grekko.de`, Project "Steuern").
+This repo builds the iPhone and iPad App Steuern iOS (display name "Steuern"): the Steuern web app's Companion App for the Main Operator, bundle `de.grekko.steuern-ios`, team `G42DG8HWAK`. It wraps the Steuern web app (`~/scm/grekko.steuern`, `https://steuern.grekko.de`, Project "Steuern").
 
 The App follows the `ios-app-pipeline` skill with only these Stages: Specification, Implementation, TestFlight. Audit, Design System, Journeys and Mockups are skipped because it shows the existing web UI. The current Stage is the `Stage:` line in `README.md`. Each Stage ends when the user approves its output; update the `Stage:` line in the same commit as the approval. Built from blueprint `rails-companion-ios`.
 
