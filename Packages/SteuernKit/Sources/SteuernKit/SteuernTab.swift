@@ -41,11 +41,6 @@ public struct SteuernTab: Hashable, Codable, Sendable {
     static func path(of url: URL) -> String {
         url.path().isEmpty ? "/" : url.path()
     }
-
-    /// A Steuern page that proves the app is signed in: any page of the host except Steuern's own login.
-    public static func isSignedInPage(_ url: URL, base: URL) -> Bool {
-        LinkPolicy.sameOrigin(url, base) && !url.path().hasPrefix("/session")
-    }
 }
 
 extension [SteuernTab] {
@@ -100,5 +95,24 @@ public struct TabPreloader: Equatable, Sendable {
         if let inFlight, tabs.contains(where: { $0.path == inFlight }) { return nil }
         inFlight = tabs.first { !loaded.contains($0.path) }?.path
         return inFlight
+    }
+}
+
+/// What a page the app landed on says about the sign-in (spec AB-1, AB-17). Only a Steuern page proves it: Steuern
+/// answers a visit without its session with a redirect to its login page (Steuern ADR 0006), which renders like any page.
+public enum Landing: Equatable, Sendable {
+    /// A Steuern page: preloading and a held widget tap may go on.
+    case signedIn
+    /// Steuern's login page: the login screen takes over, and the page counts as no sign-in.
+    case login
+    /// Another site: no say.
+    case other
+
+    public init(_ url: URL, base: URL) {
+        switch LinkPolicy.destination(of: url, base: base) {
+        case .app: self = .signedIn
+        case .login: self = .login
+        case .external: self = .other
+        }
     }
 }

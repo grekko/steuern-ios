@@ -8,7 +8,7 @@ How to run and check the App on a simulator. Logic in `Packages/SteuernKit` is c
    - `udid=$(bin/simulator create "iPhone 17")`, then `bin/simulator boot "$udid"`, with a Bash timeout of 600000 ms (docs/blueprint-rules.md, Simulators).
    - `bin/simulator down` once you are done.
 2. **Stub server:** `bin/stub-server`, started with `run_in_background` and stopped with TaskStop.
-   - It plays steuern.grekko.de with Turbo, Cloudflare Access on 127.0.0.1 and Steuern's own login (any password but „falsch").
+   - It plays steuern.grekko.de with Turbo and Steuern's own login (any password but „falsch").
    - Give it no port. It binds a free one and prints it on its first line (`Stub Steuern on http://localhost:<port> …`).
    - Its docstring lists every page and switch.
 3. **Build and install:**
@@ -19,17 +19,17 @@ How to run and check the App on a simulator. Logic in `Packages/SteuernKit` is c
      STEUERN_BASE_URL=http://localhost:<port> build
    xcrun simctl install "$udid" build/Build/Products/Debug-iphonesimulator/Steuern.app
    ```
-   - `STEUERN_BASE_URL` points the Fällig-Widget at the stub. Use `localhost`, never `127.0.0.1`, which is the fake Access.
+   - `STEUERN_BASE_URL` points the Fällig-Widget at the stub.
 4. **Point the app at the stub:** `xcrun simctl spawn "$udid" defaults write de.grekko.steuern-ios baseURL http://localhost:<port>`, then `xcrun simctl launch "$udid" de.grekko.steuern-ios`.
 5. **Taps:** `MCP_DEVICE=$udid python3 bin/mcp.py tap '{"label": "Jahre"}'`. Name elements this way, never by position.
 6. **Logs:** `xcrun simctl spawn "$udid" log show --info --last 5m --predicate 'subsystem == "de.grekko.steuern-ios"'`.
 7. **The stored tab list:** `xcrun simctl spawn "$udid" defaults read de.grekko.steuern-ios` doesn't show it (QA, 2026-12-16). Check it by launching with the stub stopped (row AB-3 (stored)).
-8. **Fresh sign-in:** `curl http://localhost:<port>/__logout` drops every Access token and session on the stub.
+8. **Fresh sign-in:** `curl http://localhost:<port>/__logout` drops every session on the stub.
 9. **iPad:** `bin/simulator create "iPad Pro 13-inch (M5)"`. Set Settings › Multitasking & Gestures › Full Screen Apps first, or the app opens at its remembered window size and taps miss in a windowed app (G-SIM-6). Rotate with `mobile_set_orientation` (`portrait`, `landscape`).
 
 ## The Widget-Zugang on the simulator
 
-The stub takes the made-up widget token `stub`. Access doesn't guard `/api/v1/widget` (ADR 0002), so there is no service token.
+The stub takes the made-up widget token `stub`. The widget sends only that bearer token (ADR 0002).
 
 1. Put it on the simulator's clipboard: `printf 'stub\n' | xcrun simctl pbcopy "$udid"`.
 2. In the app, tap the Übersicht's 🔑 button (`Widget-Zugang`), then the paste button (`Einsetzen`).
@@ -45,7 +45,7 @@ The stub takes the made-up widget token `stub`. Access doesn't guard `/api/v1/wi
 3. Which state to check:
    - `STUB_WIDGET=down` when starting the stub shows FW-12.
    - `STUB_WIDGET=html` (a 200 that is not `application/json`) shows FW-12 too.
-   - `STUB_WIDGET=access` (a 302 to the fake Access login) shows FW-7: „Widget-Zugang fehlt".
+   - `STUB_WIDGET=redirect` (a 302 to the login page) shows FW-7: „Widget-Zugang fehlt".
    - No Zugang shows FW-7.
    - Start the stub with its port (`bin/stub-server <port>`) to restart it on the port the build was made for. The widget reloads when the app goes to the background (AB-16): launch the app, press Home.
 4. The stub moves the fixture's dates so that its first Buchung is overdue (FW-3), with an Erstattung among the next ones (FW-4).
@@ -56,8 +56,9 @@ Run against the stub. Spec IDs: `docs/spec/browse.md` and `docs/spec/widget.md`.
 
 | Check | Steps | Expect |
 |---|---|---|
-| AB-1 | Fresh install, launch | Fake Access login in the app; any PIN; Steuern's login; Anmelden; Übersicht |
+| AB-1 | Fresh install, launch | The login screen alone (no tab bar), Steuern's login page; Anmelden; the tab bar with the Übersicht, no `/session/new` in any tab (stub log), the other tabs preloaded signed in |
 | AB-2 | Terminate, launch | Übersicht, no login |
+| AB-17 | Signed in: `curl http://localhost:<port>/__logout`, then pull to refresh (or switch tabs and reload) | The login screen replaces the tab bar once; the stub's log shows no `/session/new` request from a tab after it. Wrong password („falsch") stays on the login page. Sign in: every tab starts fresh and signed in |
 | AB-3 | Tap Jahre, Finanzamt, Übersicht | Three tabs, each keeps its page |
 | AB-3 (read) | Signed in, open Jahre; `curl 'http://localhost:<port>/__tabs?belege=1'`; pull to refresh | A fourth tab „Belege" (`doc.text`); Jahre still selected on its page |
 | AB-3 (stored) | With Belege read: terminate, stop the stub (TaskStop), launch | Four tabs and „Keine Verbindung": the list came from the store, not a page. Then restart the stub on the build's port (`bin/stub-server <port>`) and sign in again |
@@ -74,7 +75,7 @@ Run against the stub. Spec IDs: `docs/spec/browse.md` and `docs/spec/widget.md`.
 | AB-15, FW-8, FW-9, FW-11 | 🔑 on the Übersicht | As „The Widget-Zugang" above |
 | FW-1 to FW-6 | Small and medium widget | As `widget.md`; orange „überfällig", cyan Erstattung |
 | FW-7 | Widget without a Zugang (`xcrun simctl keychain "$udid" reset`); tap it with the app running, after `simctl terminate`, and on a fresh install | „Widget-Zugang fehlt"; each tap opens the Widget-Zugang sheet, on a cold start after any login. A fresh install offers no widget yet, so open `steuern-app://widget-zugang` with `xcrun simctl openurl` instead |
-| FW-7 (3xx) | Stub restarted with `STUB_WIDGET=access`; launch the app, press Home | „Widget-Zugang fehlt"; the stub's log shows one `GET /api/v1/widget` 302 and no request to 127.0.0.1 |
+| FW-7 (3xx) | Stub restarted with `STUB_WIDGET=redirect`; launch the app, press Home | „Widget-Zugang fehlt"; the stub's log shows one `GET /api/v1/widget` 302 |
 | FW-13 | Not on the simulator | The simulator has no passcode lock. The Main Operator's device test, `widget.md`, "Device test": a locked iPhone shows the placeholder, not the figures |
 | FW-14 | With an answer cached, Home Screen › Edit › Add Widget › search „Steuern" | The gallery's widget shows the made-up sample („1.234,50 €", „3 offen"), not the cached answer |
 | FW-12 | Stub restarted with `STUB_WIDGET=down`, or `STUB_WIDGET=html` | Last answer, yellow „… · nicht aktualisiert" |
@@ -88,7 +89,7 @@ Earlier runs:
 
 2026-12-14 (later), iPhone 17, iOS 27.0, `bin/stub-server`, after the widget was aligned with the Blueprint's pattern (3xx, Content-Type, sample, Keychain group from Info.plist, data-protection entitlement). Passed:
 - FW-9 on a fresh install: the paste saved the token with the group read from Info.plist (both built Info.plists hold `G42DG8HWAK.de.grekko.steuern-ios.shared`), and the small widget then showed the stub's answer through the no-redirect session (FW-1, small);
-- FW-7 (3xx): `STUB_WIDGET=access` after launching the app and pressing Home (AB-16's reload): „Widget-Zugang fehlt". The stub's log shows one `GET /api/v1/widget` 302 and no request to the fake Access host;
+- FW-7 (3xx): `STUB_WIDGET=access` (since renamed `redirect`) after launching the app and pressing Home (AB-16's reload): „Widget-Zugang fehlt". The stub's log shows one `GET /api/v1/widget` 302 and no request to the fake Access host;
 - FW-12 with `STUB_WIDGET=html` (a 200 that is not `application/json`): the earlier answer with the yellow „15:58 · nicht aktualisiert";
 - FW-14: with the stub's answer cached (2.150,50 €), the widget gallery showed the sample („1.234,50 €", „3 offen", „USt-VA 2030/01", nothing overdue).
 

@@ -20,7 +20,7 @@ Until the server side is live, the app is checked against `bin/stub-server`.
 
 ## What the app adds to the web UI
 
-1. **The whole web UI in a Hotwire Native shell** (`browse.md`): the top navigation's pages (Übersicht, Jahre, Finanzamt) as native tabs read from the page (ADR 0003); every form as a native sheet; the Access and Rails logins inside the app, kept for good.
+1. **The whole web UI in a Hotwire Native shell** (`browse.md`): the top navigation's pages (Übersicht, Jahre, Finanzamt) as native tabs read from the page (ADR 0003); every form as a native sheet; Steuern's own login on a native login screen, kept for good (ADR 0005).
 2. **The Fällig-Widget** (`widget.md`), small and medium, on the Home Screen: what is due up to the Übersicht's „Fällig bis" date, its total, and the next Offene Buchungen with Fälligkeit and Betrag. Overdue ones are marked. It reads `/api/v1/widget` with its own Widget-Zugang from the shared Keychain. On a locked iPhone it shows a placeholder, not the figures.
 
 Left out of v1, each defaulted in `decisions.md`:
@@ -52,7 +52,7 @@ The server side belongs to Project "Steuern". It goes there as one Handoff (Blue
 ### 3. `GET /native/path_configuration/ios_v1.json`
 
 - Served from a controller, as the `rails-hotwire-native` Blueprint's `files/rails/` does.
-- Behind Cloudflare Access like every page. It skips Rails' login, so the shell can fetch it once the Access cookie is there (G-HNAV-9).
+- It skips Rails' login, so the shell can fetch it before the sign-in too; the app loads it again after the first signed-in page (G-HNAV-9).
 - A Rails test pins the JSON.
 - The app bundles the same JSON as `App/path-configuration.json`.
 
@@ -133,7 +133,7 @@ The modal rule covers every form: Neues Jahr, Jahr bearbeiten, Neue Buchung, Buc
 
 ### What the app sends and expects
 
-- **The web view:** the app's user agent and Steuern's own session cookie, kept for good (`cookies.signed.permanent`), plus Access's `CF_Authorization`. No `/native/*` writes, no device registration, no push payloads.
+- **The web view:** the app's user agent and Steuern's own session cookie, kept for good (`cookies.signed.permanent`). No `/native/*` writes, no device registration, no push payloads.
 - **The widget:** only `GET /api/v1/widget` with `Authorization: Bearer <widget_api.token>`. No CF-Access headers.
   - 401, 403 and any 3xx show „Widget-Zugang fehlt". The widget follows no redirect: a missing bypass makes Access answer with a 302 to its login host, which counts as 403 does.
   - Only `application/json` counts as Steuern's answer: Steuern answers `/api/v1/widget` with that Content-Type, and a 3xx, an HTML page or another type never reaches the widget as data.
