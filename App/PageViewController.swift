@@ -7,6 +7,17 @@ import WebKit
 final class PageViewController: HotwireWebViewController {
     private var titleObservation: NSKeyValueObservation?
 
+    override init(url: URL) {
+        super.init(url: url)
+        // iPad's top tab bar takes the bar's centre, so the title moves to the leading edge (ADR 0004).
+        if UIDevice.current.userInterfaceIdiom == .pad { navigationItem.style = .editor }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
     override func didMove(toParent parent: UIViewController?) {
         super.didMove(toParent: parent)
         guard let parent else { return }

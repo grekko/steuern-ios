@@ -55,6 +55,7 @@ targets:
         UILaunchScreen:
           UIColorName: LaunchBackground
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         UIApplicationSceneManifest:
@@ -67,7 +68,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.grekko.steuern-ios
         PRODUCT_NAME: Steuern
-        TARGETED_DEVICE_FAMILY: "1"  # iPhone only (decisions.md, 2)
+        TARGETED_DEVICE_FAMILY: "1,2"  # iPhone and iPad (ADR 0004)
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
       configs:
@@ -114,7 +115,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: de.grekko.steuern-ios.FaelligWidget
         PRODUCT_NAME: FaelligWidget
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
         SKIP_INSTALL: YES
         # Override for the simulator: xcodebuild … STEUERN_BASE_URL=http://localhost:<port> (never 127.0.0.1: that is
         # bin/stub-server's fake Access).
