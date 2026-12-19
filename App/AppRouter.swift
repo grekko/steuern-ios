@@ -6,7 +6,7 @@ import UIKit
 import WidgetKit
 
 /// Owns the window's root: the tab bar with one Hotwire Navigator per tab, read from Steuern's top navigation (spec
-/// AB-3, ADR 0003), or the Access login before it (AB-1). Sends a link to another tab's page to that tab (AB-4), forms
+/// AB-3, ADR 0003), or the Anmeldung before it (AB-1, ADR 0005). Sends a link to another tab's page to that tab (AB-4), forms
 /// to sheets through the path configuration (AB-6), other sites to a Safari sheet (AB-10), and opens the Widget-Zugang
 /// sheet (AB-15, FW-8).
 @MainActor
@@ -19,13 +19,13 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     /// Starts the other tabs one at a time once a page has rendered signed in (AB-3); new with every tab bar.
     private var preloader = TabPreloader()
     private var pathConfigurationReloaded = false
-    /// A widget tap that arrived during the Access login: opened once a signed-in page has rendered.
+    /// A widget tap that arrived during the login screen: opened once a signed-in page has rendered.
     private var pendingUebersicht = false
     /// A Widget-Zugang tap that arrived before a signed-in page rendered (FW-7 on a cold start): presented once one has,
     /// because the selected tab's first visit dismisses whatever the tab bar presents.
     private var pendingWidgetZugang = false
-    /// The tab root `switchTo` is routing: its proposal is taken as is, not switched again (the login page it
-    /// replaces is still the one shown).
+    /// The tab root `switchTo` is routing: its proposal is taken as is, not switched again (the page it replaces
+    /// is still the one shown).
     private var routingRoot: URL?
 
     func attach(_ window: UIWindow) {
@@ -35,7 +35,7 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
 
     // MARK: Tabs
 
-    /// Every tab starts fresh: at launch and after the Access login, from the list the last page had (ADR 0003). Only
+    /// Every tab starts fresh: at launch and after the login screen, from the list the last page had (ADR 0003). Only
     /// the selected tab loads; the others once a signed-in page has rendered (`pageRendered`), so a cold start meets
     /// the logins once.
     private func startTabs(at path: String? = nil) {
@@ -100,13 +100,19 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
         }
     }
 
-    /// `page` rendered, `landed` as its web view ended up. The first signed-in one starts preloading the other tabs,
-    /// reloads the path configuration (its first load ran before any login, G-HNAV-9) and opens a held widget tap.
+    /// `page` rendered, `landed` as its web view ended up. Steuern's login page brings the Anmeldung back and counts
+    /// as no sign-in (AB-17); the first signed-in page starts preloading the other tabs, reloads the path configuration
+    /// (its first load ran before any login, G-HNAV-9) and opens a held widget tap.
     func pageRendered(_ page: UIViewController, landed: URL) {
-        guard let tabBar else { return }
-        let signedIn = SteuernTab.isSignedInPage(landed, base: AppConfig.base)
-        preloader.rendered(path: tabBar.tab(holding: page)?.path, signedIn: signedIn)
-        guard signedIn else { return }
+        // Only a page of the current tab bar (a tab's or its sheet's): a late render from a tab bar the login screen
+        // replaced, or from a closed sheet, must not bring the login screen up over a signed-in app.
+        guard let tabBar, tabBar.tab(holding: page) != nil else { return }
+        switch AppConfig.landing(of: landed) {
+        case .login: showLogin(); return
+        case .other: return
+        case .signedIn: break
+        }
+        preloader.rendered(path: tabBar.tab(holding: page)?.path)
         if !pathConfigurationReloaded {
             pathConfigurationReloaded = true
             SceneDelegate.loadPathConfiguration()
@@ -124,12 +130,13 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
 
     // MARK: Logins, other sites, the Widget-Zugang
 
-    /// The Access login took over (first launch, or the Access session expired mid-use).
-    func showLogin(_ url: URL) {
-        guard !(window?.rootViewController is AccessLoginViewController) else { return }
+    /// The Anmeldung takes over: Steuern sent a page to its login page (first launch, or the session is gone).
+    func showLogin() {
+        guard !(window?.rootViewController is LoginViewController) else { return }
+        log.info("login screen")
         let selected = tabBar?.current.path
         tabBar = nil
-        window?.rootViewController = AccessLoginViewController(url: url) { [weak self] landed in
+        window?.rootViewController = LoginViewController { [weak self] landed in
             let tabs = SteuernTab.stored(in: .standard, initial: SteuernTab.initial)
             self?.startTabs(at: tabs.root(of: landed, base: AppConfig.base)?.path ?? selected)
         }
@@ -217,8 +224,8 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     }
 }
 
-/// Decides every route with SteuernKit's LinkPolicy (spec AB-1, AB-10). Replaces Hotwire's default handlers: the Access
-/// login would otherwise open in SFSafariViewController, which doesn't share the app's cookies (G-HAUTH-1).
+/// Decides every route with SteuernKit's LinkPolicy (spec AB-1, AB-10). Replaces Hotwire's default handlers: the login
+/// page is the login screen's, not a tab's, and other sites open in the app's own Safari sheet.
 struct LinkPolicyRouteHandler: RouteDecisionHandler {
     let name = "link-policy"
 
@@ -229,8 +236,8 @@ struct LinkPolicyRouteHandler: RouteDecisionHandler {
         switch AppConfig.destination(of: url) {
         case .app:
             return .navigate
-        case .accessLogin:
-            MainActor.assumeIsolated { AppRouter.shared.showLogin(url) }
+        case .login:
+            MainActor.assumeIsolated { AppRouter.shared.showLogin() }
         case .external:
             switch url.scheme {
             case "https", "http": MainActor.assumeIsolated { AppRouter.shared.openExternal(url) }

@@ -4,7 +4,7 @@ Persona: the Main Operator. Screens: the iOS Home Screen with the Fällig-Widget
 
 ## Data
 
-The widget sends `GET https://steuern.grekko.de/api/v1/widget` with one header, `Authorization: Bearer <widget token>`. Cloudflare Access bypasses this one path, so no service token goes along (ADR 0002, the Main Operator's decision of 2026-12-14).
+The widget sends `GET https://steuern.grekko.de/api/v1/widget` with one header, `Authorization: Bearer <widget token>`. No service token goes along (ADR 0002, the Main Operator's decision of 2026-12-14; Cloudflare Access itself is gone since Steuern ADR 0006).
 
 The widget's `URLSession` follows no redirect (`Shared/NoRedirects.swift`), and only an `application/json` answer counts as Steuern's.
 
@@ -61,7 +61,7 @@ The answer and its rules are in `README.md`, "Contract with Steuern", section 4.
 - **FW-6** Given an answer, then the footer's time is `generated_at` in the device's time zone: „17:04" when that is today, else „14.01. 17:04".
 - **FW-7** Given no Widget-Zugang in the Keychain, or an answer of 401, 403 or any 3xx, then the widget shows `widget.zugang_fehlt` and `widget.zugang_einrichten`, and no Buchungen.
   - Without a Zugang it sends no request.
-  - 401 is a wrong widget token. 403 and a 3xx mean Access stopped the request: the Bypass is gone. The widget sends no CF headers, so Access answers with a 302 to its login host. The widget's session follows no redirect, so the 3xx reaches `FaelligAPI.outcome`, which maps it to this state. No header, the token included, travels to the redirect target.
+  - 401 is a wrong widget token. A 3xx is no API answer (a redirect to a login page). The widget's session follows no redirect, so the 3xx reaches `FaelligAPI.outcome`, which maps it to this state. No header, the token included, travels to the redirect target.
   - A tap opens the Widget-Zugang sheet (decision 8).
 - **FW-8** Given the Widget-Zugang sheet (`browse.md`, AB-15), then it shows:
   - `widgetzugang.hint`;
@@ -83,7 +83,7 @@ The answer and its rules are in `README.md`, "Contract with Steuern", section 4.
 
 `Packages/SteuernKit/Tests/SteuernKitTests/`:
 - FW-1 to FW-7 and FW-12: formatting, overdue, tones, the time, request building, and answer classification against `payloads/widget.json` and single Buchungen;
-- FW-7 and FW-12: a 3xx from Steuern's host is access missing, from another host it keeps the last answer; only `application/json` (with a charset or not) is Steuern's answer, whatever the body holds;
+- FW-7 and FW-12: a 3xx from Steuern's host is no API answer (a redirect to a login page), from another host it keeps the last answer; only `application/json` (with a charset or not) is Steuern's answer, whatever the body holds;
 - FW-9 and FW-11: parsing the pasted line into a Widget-Zugang, or refusing it;
 - FW-14: the sample has three rows, none overdue, on any day.
 

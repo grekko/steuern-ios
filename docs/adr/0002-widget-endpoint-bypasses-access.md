@@ -1,6 +1,6 @@
 # 0002: The widget endpoint bypasses Cloudflare Access
 
-Date: 2026-12-14. Status: accepted. Decided by the Main Operator, who asked for it to be simpler: "a bypass for the Widget and a simple bearer token".
+Date: 2026-12-14. Status: accepted; its Access context is historical since Steuern ADR 0006 removed Cloudflare Access (the widget decision, the bearer token alone, stands). Decided by the Main Operator, who asked for it to be simpler: "a bypass for the Widget and a simple bearer token".
 
 ## Context
 
@@ -42,7 +42,7 @@ Steuern's `Api::V1::WidgetController` keeps every guard of a Steuern API endpoin
 ## Consequences
 
 - The app's Widget-Zugang is the token alone (`WidgetZugang`, `WidgetZugangStore`). At every launch the app deletes the two `cf-access-client-*` Keychain accounts that earlier builds wrote.
-- A missing Bypass shows „Widget-Zugang fehlt", like a wrong token. The widget sends no CF headers, so Access answers with a 302 to its login host instead of a 403. The widget's `URLSession` follows no redirect (`Shared/NoRedirects.swift`), so `FaelligAPI.outcome` sees the 3xx and maps it, like a 401 or a 403, to „Widget-Zugang fehlt". The same rule keeps the bearer token from travelling to a redirect target. Until 2026-12-14 the widget followed the redirect and showed „nicht aktualisiert", which hid a lost Bypass; the Handoff's `curl` check still catches it first.
+- A missing Bypass shows „Widget-Zugang fehlt", like a wrong token. The widget sends no CF headers, so Access answered with a 302 to its login host instead of a 403; today a 3xx is any redirect to a login page. The widget's `URLSession` follows no redirect (`Shared/NoRedirects.swift`), so `FaelligAPI.outcome` sees the 3xx and maps it, like a 401 or a 403, to „Widget-Zugang fehlt". The same rule keeps the bearer token from travelling to a redirect target. Until 2026-12-14 the widget followed the redirect and showed „nicht aktualisiert", which hid a lost Bypass; the Handoff's `curl` check still catches it first.
 - Only an `application/json` answer from Steuern's host counts as Steuern's answer. An HTML page, say from Access or an error page, never reaches the decoder and keeps the last answer.
 - The Handoff to Steuern adds the Bypass policy and amends Steuern ADR 0003 with this exception. Its Done when checks two things with `curl` and no CF headers: `/api/v1/widget` answers 401, and Access still refuses `/api/v1/uebersicht`.
 - Moving the widget back behind Access would reverse every point above and needs the Main Operator's decision.

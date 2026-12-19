@@ -284,9 +284,10 @@ struct SteuernTabTests {
     }
 
     @Test func signedInPage() {
-        #expect(SteuernTab.isSignedInPage(URL(string: "https://steuern.grekko.de/jahre")!, base: base))
-        #expect(!SteuernTab.isSignedInPage(URL(string: "https://steuern.grekko.de/session/new")!, base: base))
-        #expect(!SteuernTab.isSignedInPage(URL(string: "https://grekko.cloudflareaccess.com/")!, base: base))
+        #expect(Landing(URL(string: "https://steuern.grekko.de/jahre")!, base: base) == .signedIn)
+        #expect(Landing(URL(string: "https://steuern.grekko.de/session/new?return_to=%2Fjahre")!, base: base) == .login)
+        #expect(Landing(URL(string: "https://steuern.grekko.de/session")!, base: base) == .login)
+        #expect(Landing(URL(string: "https://www.elster.de/")!, base: base) == .other)
     }
 
     /// The page script's `nav.main > a` links, in the page's order: one tab per path, the web's text as the title.
@@ -338,51 +339,36 @@ struct TabPreloaderTests {
 
     @Test func oneAtATimeSkippingLoadedTabs() {
         var preloader = TabPreloader()
-        preloader.rendered(path: "/", signedIn: true)
+        preloader.rendered(path: "/")
         #expect(preloader.signedIn)
         #expect(preloader.next(tabs: tabs, loaded: ["/"]) == "/jahre")
         #expect(preloader.next(tabs: tabs, loaded: ["/", "/jahre"]) == nil)  // Jahre still loading
-        preloader.rendered(path: "/jahre", signedIn: true)
+        preloader.rendered(path: "/jahre")
         #expect(preloader.next(tabs: tabs, loaded: ["/", "/jahre"]) == "/finanzamt")
-        preloader.rendered(path: "/finanzamt", signedIn: true)
+        preloader.rendered(path: "/finanzamt")
         #expect(preloader.next(tabs: tabs, loaded: ["/", "/jahre", "/finanzamt"]) == nil)
     }
 
     /// A tab tapped early has a page already: it is skipped.
     @Test func tappedTabIsSkipped() {
         var preloader = TabPreloader()
-        preloader.rendered(path: "/", signedIn: true)
+        preloader.rendered(path: "/")
         #expect(preloader.next(tabs: tabs, loaded: ["/", "/jahre"]) == "/finanzamt")
     }
 
     /// One broken page doesn't stall the rest.
     @Test func failedPreloadMovesOn() {
         var preloader = TabPreloader()
-        preloader.rendered(path: "/", signedIn: true)
+        preloader.rendered(path: "/")
         #expect(preloader.next(tabs: tabs, loaded: ["/"]) == "/jahre")
         preloader.failed(path: "/jahre")
-        #expect(preloader.next(tabs: tabs, loaded: ["/", "/jahre"]) == "/finanzamt")
-    }
-
-    /// Steuern's login page in the preloading tab: the next tab would meet it too, so nothing starts until a page
-    /// renders signed in again.
-    @Test func loginPageHolds() {
-        var preloader = TabPreloader()
-        preloader.rendered(path: "/", signedIn: true)
-        #expect(preloader.next(tabs: tabs, loaded: ["/"]) == "/jahre")
-        preloader.rendered(path: "/jahre", signedIn: false)
-        #expect(preloader.next(tabs: tabs, loaded: ["/", "/jahre"]) == nil)
-        preloader.failed(path: "/")
-        #expect(preloader.next(tabs: tabs, loaded: ["/", "/jahre"]) == nil)
-        #expect(preloader.signedIn)  // the app was signed in once: a held Widget-Zugang tap isn't held again
-        preloader.rendered(path: "/jahre", signedIn: true)
         #expect(preloader.next(tabs: tabs, loaded: ["/", "/jahre"]) == "/finanzamt")
     }
 
     /// A tab renamed while it preloads is the same tab: still in flight (b71ab11).
     @Test func renamedTabStaysInFlight() {
         var preloader = TabPreloader()
-        preloader.rendered(path: "/", signedIn: true)
+        preloader.rendered(path: "/")
         #expect(preloader.next(tabs: tabs, loaded: ["/"]) == "/jahre")
         let renamed = [tabs[0], SteuernTab(path: "/jahre", title: "Steuerjahre"), tabs[2]]
         #expect(preloader.next(tabs: renamed, loaded: ["/", "/jahre"]) == nil)
@@ -391,7 +377,7 @@ struct TabPreloaderTests {
     /// The preloading tab left the navigation: the next one starts.
     @Test func droppedInFlightTabMovesOn() {
         var preloader = TabPreloader()
-        preloader.rendered(path: "/", signedIn: true)
+        preloader.rendered(path: "/")
         #expect(preloader.next(tabs: tabs, loaded: ["/"]) == "/jahre")
         #expect(preloader.next(tabs: [tabs[0], tabs[2]], loaded: ["/"]) == "/finanzamt")
     }
@@ -405,26 +391,21 @@ struct TabPreloaderTests {
     }
 }
 
-@Suite("Link policy and the Access cookie (AB-1, AB-2, AB-10)")
+@Suite("Link policy (AB-1, AB-10)")
 struct LinkPolicyTests {
     let base = URL(string: "https://steuern.grekko.de")!
 
     @Test func destinations() {
         #expect(LinkPolicy.destination(of: URL(string: "https://steuern.grekko.de/jahre")!, base: base) == .app)
-        #expect(LinkPolicy.destination(of: URL(string: "https://grekko.cloudflareaccess.com/cdn-cgi/access/login")!, base: base) == .accessLogin)
-        #expect(LinkPolicy.destination(of: URL(string: "https://steuern.grekko.de/cdn-cgi/access/authorized")!, base: base) == .accessLogin)
-        #expect(LinkPolicy.destination(of: URL(string: "https://depot.grekko.de/cdn-cgi/access/authorized")!, base: base) == .accessLogin)
+        #expect(LinkPolicy.destination(of: URL(string: "https://steuern.grekko.de/session/new?return_to=%2F")!, base: base) == .login)
         #expect(LinkPolicy.destination(of: URL(string: "https://www.elster.de/")!, base: base) == .external)
         #expect(LinkPolicy.destination(of: URL(string: "mailto:a@b.de")!, base: base) == .external)
         #expect(LinkPolicy.destination(of: URL(string: "https://depot.grekko.de/jahre")!, base: base) == .external)
         #expect(LinkPolicy.destination(of: URL(string: "http://steuern.grekko.de/jahre")!, base: base) == .external)
-        #expect(LinkPolicy.destination(of: URL(string: "http://depot.grekko.de/cdn-cgi/access/authorized")!, base: base) == .external)
-    }
-
-    @Test func jwtExpiry() {
-        // {"exp": 1900000000}
-        let token = "eyJhbGciOiJSUzI1NiJ9.eyJleHAiOjE5MDAwMDAwMDB9.c2ln"
-        #expect(LinkPolicy.jwtExpiry(token) == Date(timeIntervalSince1970: 1_900_000_000))
-        #expect(LinkPolicy.jwtExpiry("nope") == nil)
+        #expect(LinkPolicy.destination(of: URL(string: "https://grekko.cloudflareaccess.com/cdn-cgi/access/login")!, base: base) == .external)
+        // `isLogin` stops at the path segment
+        #expect(LinkPolicy.destination(of: URL(string: "https://steuern.grekko.de/session")!, base: base) == .login)
+        #expect(LinkPolicy.destination(of: URL(string: "https://steuern.grekko.de/sessionx")!, base: base) == .app)
+        #expect(LinkPolicy.destination(of: URL(string: "https://steuern.grekko.de/sessions")!, base: base) == .app)
     }
 }

@@ -4,33 +4,28 @@ Persona: the Main Operator, on their iPhone with iOS 26 or later.
 
 Screens:
 - the live pages of steuern.grekko.de: Übersicht `/`, Jahre `/jahre`, Finanzamt `/finanzamt`, and their forms;
-- the Cloudflare Access login;
-- Steuern's own login `/session/new`;
+- Steuern's own login `/session/new`, on the native Anmeldung screen;
 - the native Widget-Zugang sheet (`widget.md`).
 
 ## Behaviour
 
-The app opens on the Übersicht in a Hotwire Native web view. The first time, two logins run, both inside the app:
-1. Cloudflare Access's one-time-PIN login, in a plain web view on the default data store (`rails-hotwire-native/reference/auth.md`).
-2. Steuern's own login page, as a web page.
+The app opens on the Übersicht in a Hotwire Native web view. The first time, Steuern's own login page (`/session/new`) shows first, in a plain web view on the default data store that fills the window before any tab exists (ADR 0005). All tabs share its session cookie, so there is one sign-in, not one per tab.
 
-After that, Steuern's permanent session cookie and Access's `CF_Authorization` keep the app signed in. Every page and form works as in Safari.
+After that, Steuern's permanent session cookie keeps the app signed in. Every page and form works as in Safari.
 
 Native tabs replace the web's top navigation, one per link of it, read from the page (ADR 0003): today Übersicht, Jahre and Finanzamt. Every form opens as a sheet. There is no push, so the app asks for no permission.
 
 ## States
 
-- **First launch:** the Access login, then Steuern's login, then the Übersicht.
+- **First launch:** the Anmeldung, then the tab bar with the Übersicht.
 - **Signed in:** the tab bar with Übersicht selected. The page's `<title>` is the bar's title. The web's nav links are hidden in the app; its „Abmelden" button sits at the end of each page.
-- **Access session expired:** the Access login shows again, then the app returns to the page it was asked for. Steuern's session stays.
-- **Steuern session gone** (Abmelden, or a session deleted on the server): Steuern's login page shows in the tab.
+- **Steuern session gone** (Abmelden, or a session deleted on the server): the Anmeldung replaces the tab bar, once; after the sign-in every tab starts fresh (AB-17).
 - **Offline or server down:** the connection error screen with „Erneut versuchen".
 
 ## Acceptance criteria
 
-- **AB-1** Given a fresh install, when the Main Operator opens the app, then the Access login (`grekko.cloudflareaccess.com`) shows inside the app, not in Safari. After the PIN, Steuern's login page shows. After that login, the Übersicht shows.
+- **AB-1** Given a fresh install, when the Main Operator opens the app, then Steuern's login page shows alone in the window, with no tab bar. It is done at the first Steuern page that isn't `/session/new` (the web view's URL is watched: Turbo submits the form with a fetch). Then the tab bar starts, every tab signed in, and no tab shows `/session/new`. A wrong password stays on the login page.
 - **AB-2** Given the Main Operator signed in, when they quit and reopen the app, then the Übersicht shows with no login.
-  - A `CF_Authorization` cookie that arrived without an expiry is stored again with the `exp` of its JWT (G-HAUTH-3).
   - The app stores no password, and no Keychain item for the web login.
 - **AB-3** Given the app signed in, then a native tab bar shows one tab per direct link of Steuern's top navigation (`nav.main > a`), with the link's text and in its order (ADR 0003). Today that is Übersicht (`/`), Jahre (`/jahre`) and Finanzamt (`/finanzamt`), with SF Symbols `list.bullet.rectangle`, `calendar` and `building.columns`; any other tab gets `doc.text`.
   - The last list read is stored: the tab bar is complete at launch, before any page. A fresh install starts from those three.
@@ -54,3 +49,4 @@ Native tabs replace the web's top navigation, one per link of it, read from the 
 - **AB-14** Given a Debug build with `baseURL` set in defaults, then the app uses that server. A Release build always uses `https://steuern.grekko.de` and has no such code.
 - **AB-15** Given the Übersicht tab, then its bar has a button (SF Symbol `key`, VoiceOver `widgetzugang.button`) that opens the Widget-Zugang sheet (`widget.md`, FW-8). The other tabs don't have it.
 - **AB-16** Given the app goes to the background, then it asks WidgetKit to reload the Fällig-Widget's timelines. A Buchung changed in the app then shows in the widget soon after.
+- **AB-17** Given the app in use, when a page lands on `/session/new` (the session ended, or a cold boot without it), then the Anmeldung replaces the tab bar once and covers every tab; the page counts as no sign-in, so nothing preloads and a held widget tap doesn't open. After the sign-in every tab starts fresh and the rest preload as at launch (ADR 0005).

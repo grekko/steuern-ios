@@ -14,12 +14,11 @@ Specification approved by the Main Operator on 2026-12-13 as written, with its d
    - which tab a path belongs to;
    - the widget's request, answer classification, formatting and overdue rule;
    - parsing the pasted Widget-Zugang;
-   - cookie expiry from the `CF_Authorization` JWT.
 4. **Tabs:** ~~three fixed native tabs (`HotwireTabBarController`), not read from the page.~~ Superseded on 2026-12-16 by ADR 0003: the tabs are read from Steuern's top navigation, as in the Depot-App.
 5. **Debug only:**
    - base URL from `defaults write de.grekko.steuern-ios baseURL …`;
    - the widget's base URL from the build setting `STEUERN_BASE_URL`;
-   - `bin/stub-server` (Python stdlib), which plays steuern.grekko.de: Turbo pages with made-up figures, Access, Steuern's login, the path configuration and `/api/v1/widget`.
+   - `bin/stub-server` (Python stdlib), which plays steuern.grekko.de: Turbo pages with made-up figures, Steuern's login, the path configuration and `/api/v1/widget`.
 6. **Build number** `git rev-list --count HEAD`, version 1.0. `ITSAppUsesNonExemptEncryption NO`.
 7. **App icon:** a simple Icon Composer icon (`App/AppIcon.icon`): a white „§" on a dark blue gradient. The Main Operator may ask for another.
 8. **No analytics and no crash reporting** beyond TestFlight's.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A local stand-in for steuern.grekko.de, its Cloudflare Access login and its own login, for Debug builds.
+"""A local stand-in for steuern.grekko.de, and its own login, for Debug builds.
 Every figure is made up (AGENTS.md, Privacy).
 
     bin/stub-server [port]          # no port (or 0): a free one, printed on the first line
@@ -20,22 +20,17 @@ Every figure is made up (AGENTS.md, Privacy).
   Jahre's „Notiz" (`/jahre/notiz`) is a plain page, pushed onto the Jahre tab.
 - Steuern's own login: without the `session_id` cookie every page redirects to `/session/new`; any password but
   „falsch" signs in (a permanent cookie) and redirects to the page asked for. „Abmelden" signs out.
-- http://127.0.0.1:<port> plays Cloudflare Access: without a valid CF_Authorization cookie Steuern redirects there;
-  its form (any PIN) sends you back through /cdn-cgi/access/authorized, which sets CF_Authorization as a session cookie
-  (no Expires) holding a JWT-shaped token with an `exp`.
-- GET /native/path_configuration/ios_v1.json serves App/path-configuration.json, behind Access, without Steuern's login.
-- GET /api/v1/widget plays the widget endpoint, which Access bypasses (ADR 0002): `Authorization: Bearer stub`, else a
-  bare 401. No CF-Access headers.
+- GET /native/path_configuration/ios_v1.json serves App/path-configuration.json, without Steuern's login.
+- GET /api/v1/widget plays the widget endpoint: `Authorization: Bearer stub`, else a bare 401.
   It serves STUB_WIDGET_PAYLOAD (default docs/spec/payloads/widget.json) with its dates moved so that the fixture's
   2030-01-15 is today and `generated_at` is now: the first Buchung is overdue, the others due in the coming weeks.
   STUB_WIDGET=down answers 503, to see the widget's „nicht aktualisiert".
-  STUB_WIDGET=access answers 302 to the fake Access login, as Access does when its Bypass is gone: the widget shows
-  „Widget-Zugang fehlt" (FW-7). STUB_WIDGET=html answers 200 with text/html, which counts as no answer (FW-12).
-- GET /__logout drops every Access token and session.
+  STUB_WIDGET=redirect answers 302 to the login page: the widget shows „Widget-Zugang fehlt" (FW-7). STUB_WIDGET=html answers 200 with text/html, which counts as no answer (FW-12).
+- GET /__logout drops every session.
 
 Every request is logged. Turbo comes from the turbo-rails gem on this Mac (TURBO_JS overrides). Standard library only.
 """
-import base64, datetime, glob, html, json, os, secrets, sys, threading, time, urllib.request
+import datetime, glob, html, json, os, secrets, sys, threading, time, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlparse
 
@@ -47,7 +42,7 @@ TURBO = os.environ.get("TURBO_JS") or next(iter(
     sorted(glob.glob("/opt/homebrew/lib/ruby/gems/*/gems/turbo-rails-*/app/assets/javascripts/turbo.min.js"), reverse=True)
     + sorted(glob.glob(os.path.expanduser(
         "~/.local/share/mise/installs/ruby/*/lib/ruby/gems/*/gems/turbo-rails-*/app/assets/javascripts/turbo.min.js")), reverse=True)), None)
-tokens, sessions, flash, kaputt, belege = set(), set(), [], [0], [False]
+sessions, flash, kaputt, belege = set(), [], [0], [False]
 buchungen = [  # made up
     {"id": 7, "label": "USt-VA 2026/10", "faellig": "10.12.2026", "betrag": "410,00 €", "offen": True},
     {"id": 8, "label": "USt-VA 2026/11", "faellig": "10.01.2027", "betrag": "Betrag offen", "offen": True},
@@ -55,11 +50,6 @@ buchungen = [  # made up
     {"id": 3, "label": "USt-VA 2026/09", "faellig": "10.11.2026", "betrag": "385,20 €", "offen": False},
 ]
 SHIFT_FROM = datetime.date(2030, 1, 15)
-
-
-def jwt():
-    part = lambda d: base64.urlsafe_b64encode(json.dumps(d).encode()).rstrip(b"=").decode()
-    return f"{part({'alg': 'none'})}.{part({'exp': int(time.time()) + 730 * 3600, 'n': secrets.token_hex(4)})}.sig"
 
 
 def widget_payload():
@@ -139,13 +129,6 @@ class Handler(BaseHTTPRequestHandler):
     def native(self):
         return "Steuern-App;" in self.headers.get("User-Agent", "")
 
-    def access(self):
-        """False when Access sent its login redirect."""
-        if self.cookies.get("CF_Authorization") in tokens:
-            return True
-        self.redirect(f"http://127.0.0.1:{PORT}/cdn-cgi/access/login/localhost?redirect_url={quote(self.path)}", 302)
-        return False
-
     def signed_in(self):
         if self.cookies.get("session_id") in sessions:
             return True
@@ -159,34 +142,24 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlparse(self.path)
         query = parse_qs(url.query)
-        if self.headers.get("Host", "").startswith("127.0.0.1"):  # Cloudflare Access
-            back = query.get("redirect_url", ["/"])[0]
-            return self.send(200, (f'<!DOCTYPE html><meta name="viewport" content="width=device-width"><form method="post" '
-                                   f'action="/cdn-cgi/access/pin?redirect_url={quote(back)}"><p>Fake Access login: any PIN.</p>'
-                                   '<input name="pin" style="font-size:17px"><button style="font-size:17px">Sign in</button></form>').encode())
         if url.path == "/turbo.min.js" and TURBO:
             return self.send(200, open(TURBO, "rb").read(), "text/javascript")
-        if url.path == "/cdn-cgi/access/authorized":
-            return self.redirect(query.get("redirect_url", ["/"])[0], 302,
-                                 [("Set-Cookie", f"CF_Authorization={query['token'][0]}; Path=/; HttpOnly")])
         if url.path == "/__tabs":
             belege[0] = query.get("belege") == ["1"]
             return self.send(204)
         if url.path == "/__logout":
-            tokens.clear(), sessions.clear()
+            sessions.clear()
             return self.send(204)
         if url.path == "/api/v1/widget":
             if self.headers.get("Authorization") != "Bearer stub":
                 return self.send(401)
             if os.environ.get("STUB_WIDGET") == "down":
                 return self.send(503, b"down", "text/plain")
-            if os.environ.get("STUB_WIDGET") == "access":
-                return self.redirect(f"http://127.0.0.1:{PORT}/cdn-cgi/access/login/localhost?redirect_url={quote(self.path)}", 302)
+            if os.environ.get("STUB_WIDGET") == "redirect":
+                return self.redirect("/session/new", 302)
             if os.environ.get("STUB_WIDGET") == "html":
                 return self.send(200, widget_payload(), "text/html")
             return self.send(200, widget_payload(), "application/json")
-        if not self.access():
-            return
         if url.path == "/native/path_configuration/ios_v1.json":
             return self.send(200, open(os.path.join(ROOT, "App/path-configuration.json"), "rb").read(), "application/json")
         if url.path == "/session/new":
@@ -246,13 +219,6 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         url = urlparse(self.path)
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-        if self.headers.get("Host", "").startswith("127.0.0.1") and url.path == "/cdn-cgi/access/pin":
-            token = jwt()
-            tokens.add(token)
-            back = parse_qs(url.query).get("redirect_url", ["/"])[0]
-            return self.redirect(f"http://localhost:{PORT}/cdn-cgi/access/authorized?token={token}&redirect_url={quote(back)}", 302)
-        if not self.access():
-            return
         fields = {k: v[0] for k, v in parse_qs(body.decode(errors="replace")).items()}
         if url.path == "/session":
             if fields.get("_method") == "delete":
@@ -309,15 +275,12 @@ if SELF_TEST:
         if not ok:
             sys.exit(f"stub-server self-test: {what}")
     with contextlib.redirect_stdout(io.StringIO()):
-        status, headers, _ = call("/")
-        check(status == 302 and "127.0.0.1" in headers["Location"], "Access redirect")
-        token = jwt(); tokens.add(token)
-        status, headers, _ = call("/jahre", headers={"Cookie": f"CF_Authorization={token}"})
+        status, headers, _ = call("/jahre")
         check(status == 302 and headers["Location"].startswith("/session/new"), "login redirect")
-        status, headers, _ = call("/session?return_to=/jahre", "POST", b"password=x", {"Cookie": f"CF_Authorization={token}"})
+        status, headers, _ = call("/session?return_to=/jahre", "POST", b"password=x")
         session = headers["Set-Cookie"].split(";")[0]
         check(status == 303 and headers["Location"] == "/jahre", "login")
-        cookie = {"Cookie": f"CF_Authorization={token}; {session}", "User-Agent": "Steuern-App; app-version: 1.0; Hotwire Native"}
+        cookie = {"Cookie": session, "User-Agent": "Steuern-App; app-version: 1.0; Hotwire Native"}
         status, _, body = call("/", headers=cookie)
         check(status == 200 and b"Zum Finanzamt" in body and b'<nav class="main" hidden><a href="/">' in body
               and b"topbar" not in body and b"Abmelden" in body, "native Übersicht")
@@ -327,16 +290,16 @@ if SELF_TEST:
         check(status == 303 and headers["Location"] == "/refresh_historical_location", "form saves (native)")
         status, headers, _ = call("/finanzamt", "POST", b"betrag=1", {**cookie, "User-Agent": "Safari"})
         check(status == 303 and headers["Location"] == "/finanzamt", "form saves (browser)")
-        status, _, body = call("/native/path_configuration/ios_v1.json", headers={"Cookie": f"CF_Authorization={token}"})
+        status, _, body = call("/native/path_configuration/ios_v1.json", headers={})
         check(status == 200 and b"modal" in body, "path configuration")
-        check(call("/api/v1/widget")[0] == 401, "widget without bearer, and no Access in front")
+        check(call("/api/v1/widget")[0] == 401, "widget without bearer")
         check(call("/api/v1/widget", headers={"Authorization": "Bearer nope"})[0] == 401, "widget with a wrong bearer")
         status, _, body = call("/api/v1/widget", headers={"Authorization": "Bearer stub"})
         data = json.loads(body)
         check(status == 200 and data["naechste"][0]["faelligkeit"] < datetime.date.today().isoformat(), "widget payload moved")
-        os.environ["STUB_WIDGET"] = "access"
+        os.environ["STUB_WIDGET"] = "redirect"
         status, headers, _ = call("/api/v1/widget", headers={"Authorization": "Bearer stub"})
-        check(status == 302 and "127.0.0.1" in headers["Location"], "widget behind Access: 302 to its login")
+        check(status == 302 and headers["Location"] == "/session/new", "widget redirected to the login")
         os.environ["STUB_WIDGET"] = "html"
         status, headers, _ = call("/api/v1/widget", headers={"Authorization": "Bearer stub"})
         check(status == 200 and headers["Content-Type"] == "text/html", "widget answering HTML")
@@ -344,5 +307,5 @@ if SELF_TEST:
     print("ok  bin/stub-server self-test")
     sys.exit(0)
 
-print(f"Stub Steuern on http://localhost:{PORT}, fake Access on http://127.0.0.1:{PORT}, Turbo: {TURBO}", flush=True)
+print(f"Stub Steuern on http://localhost:{PORT}, Turbo: {TURBO}", flush=True)
 server.serve_forever()
