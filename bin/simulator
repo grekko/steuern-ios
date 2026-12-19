@@ -6,15 +6,27 @@
                                             or only on SIMULATOR_RUNTIME (26.5, iOS-26-5 or the identifier); names the
                                             runtime on stderr and prints only the UDID on stdout:
                                             udid=$(bin/simulator create "iPhone 17")
-    bin/simulator boot <udid>               boots it and returns once it is ready (simctl bootstatus, at most
-                                            SIMULATOR_BOOT_WAIT seconds, default 600). Where the Command Center's
-                                            bin/cc exists it first borrows a 30-minute Simulator Loan (`bin/cc
-                                            simulator borrow`, which blocks in the Simulator Queue until one is
-                                            free): run boot with run_in_background. Without a Loan-lending bin/cc
-                                            (a Satellite) at most SIMULATOR_CAP (default 2) simulators may be
-                                            booted on this Mac: it names who holds them and waits for a slot,
-                                            polling every 10 s up to SIMULATOR_BOOT_QUEUE seconds (default 540),
-                                            then exits 75: run it again
+    bin/simulator boot <udid>               boots it, waits until it is ready (simctl bootstatus), then starts mobile-
+                                            mcp's agent (mobilecli `agent install`, then `apps foreground`, which runs
+                                            it) and returns when `port` sees it, so mobile-mcp's first call no longer
+                                            puts the App behind the Home Screen (G-SIM-1). On a simulator that was
+                                            booted already it says so: relaunch the App. Each wait takes at most
+                                            SIMULATOR_BOOT_WAIT seconds (default 600): about 30 s on an idle Mac
+                                            (2026-12-19: 28 s, 13 of them the agent), minutes under load (a 600 s run
+                                            gave up at load 50), and the Simulator Queue below can add up to about an
+                                            hour, so run it in the background: a killed call loses the queue place and
+                                            leaves the simulator booting, so run boot again (it waits for the ready
+                                            state). SIMULATOR_AGENT=0 skips the agent (page-check's safari-touch, which
+                                            never uses mobile-mcp). Where the Command Center's bin/cc exists it first
+                                            borrows a 30-minute Simulator Loan (`bin/cc simulator borrow`, which blocks
+                                            in the Simulator Queue until one is free). Without a Loan-lending bin/cc (a
+                                            Satellite) at most SIMULATOR_CAP (default 2) simulators may be booted on
+                                            this Mac: it names who holds them and waits for a slot, polling every 10 s
+                                            up to SIMULATOR_BOOT_QUEUE seconds (default 540), then exits 75: run it
+                                            again, no retry loop of your own (the wait plus the boot can pass the Bash
+                                            tool's 10 minutes: use a Bash timeout of 600000 ms). A failed agent start
+                                            prints mobilecli's answer and exits 1, the simulator left booted (the Loan
+                                            kept)
     bin/simulator return                    returns the Loan only (safari-touch down); a no-op without a lender
     bin/simulator port <udid>               exits 0 only when its devicekit agent's port appears exactly once;
                                             bin/mcp.py runs it before every call
@@ -41,11 +53,11 @@ Rules:
   next runtime, and reuses an existing simulator only when its runtime is available (and is SIMULATOR_RUNTIME, when
   set). An App whose tap coordinates were measured on one runtime pins it with SIMULATOR_RUNTIME (a newly installed
   runtime moves every check onto it).
-Exits: 0 ok, 1 failure or refusal, 2 usage, 3 port: the UDID is no simulator on this Mac (a real device),
-4 port: no agent runs yet (mobile-mcp's first call starts it), 75 local cap still reached after the wait (run boot again;
-never with a Loan). Python 3.9 compatible.
+Exits: 0 ok, 1 failure or refusal, 2 usage, 3 port: the UDID is no simulator on this Mac (a real device), 4 port: no
+agent runs (boot starts it; after an agent died, relaunch the App once bin/mcp.py's warm-up has started it again), 75
+local cap still reached after the wait (run boot again; never with a Loan). Python 3.9 compatible.
 """
-import fcntl, json, os, re, subprocess, sys, tempfile, time
+import fcntl, json, os, re, shlex, signal, subprocess, sys, tempfile, time
 
 XCRUN = os.environ.get("XCRUN", "xcrun")
 PS = os.environ.get("PS", "ps")
@@ -188,9 +200,11 @@ def give_back():
 
 def boot(me, udid):
     devs = devices()
-    own(udid, me, devs)
+    was_up = own(udid, me, devs)["state"] in UP
     if not lending():
-        return start(me, udid, False)
+        wait_for_slot(me, udid)
+        ready(udid)
+        return start_agent(me, udid, was_up)
     others = [d["name"] for d in devs if d["state"] in UP and mine(d["name"], me) and d["udid"] != udid]
     if others:  # borrowing again would only renew the Loan, which covers one simulator
         sys.exit(f"A Loan covers one simulator and {', '.join(others)} is booted: run bin/simulator down first, then boot this one.")
@@ -199,19 +213,13 @@ def boot(me, udid):
         sys.exit(f"bin/cc simulator borrow failed (exit {code}): {out}")
     print(out, file=sys.stderr)
     try:
-        return start(me, udid, True)
+        if own(udid, me)["state"] not in UP:  # the Loan is the cap: no lock, no wait
+            simctl_boot(udid)
+        ready(udid)
     except SystemExit:  # a failed boot must not hold the Loan
         give_back()
         raise
-
-
-def start(me, udid, loan):
-    if loan:  # the Loan is the cap: no lock, no wait
-        if own(udid, me)["state"] not in UP:
-            simctl_boot(udid)
-    else:
-        wait_for_slot(me, udid)
-    return ready(udid)
+    return start_agent(me, udid, was_up)  # a failed agent start leaves the simulator booted, so the Loan stays
 
 
 def wait_for_slot(me, udid):
@@ -239,26 +247,93 @@ def ready(udid):
                  f"bin/simulator down and boot it again, or raise SIMULATOR_BOOT_WAIT.")
     if p.returncode:
         sys.exit(f"xcrun simctl bootstatus {udid} failed: {(p.stderr or p.stdout).strip()}")
-    return 0
 
 
-def port(me, udid):
-    own(udid, me, missing=3)
+def mobilecli():
+    """The command and environment of the mobilecli mobile-mcp uses: the version is bin/mcp.py's MOBILECLI, so a pin
+    bump stays one edit, and its own folder, so one daemon and one agent run (G-SIM-8, G-SIM-13)."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for mcp in (os.path.join(here, "mcp.py"), os.path.join(here, "..", "tools", "mcp.py")):  # the App's bin/, the blueprint's files/tools/
+        m = re.search(r'^MOBILECLI = "(mobilecli@([^"]+))"', open(mcp).read(), re.M) if os.path.exists(mcp) else None
+        if m:
+            return (shlex.split(os.environ.get("MCP_MOBILECLI", f"npx -y {m.group(1)}")),
+                    dict(os.environ, DO_NOT_TRACK="1",
+                         MOBILECLI_HOME=os.environ.get("MOBILECLI_HOME") or os.path.expanduser("~/.mobilecli-" + m.group(2))))
+    sys.exit(f"No mcp.py with a MOBILECLI = \"mobilecli@<version>\" line beside {__file__}: copy the blueprint's files/tools/mcp.py next to it.")
+
+
+def run_group(cmd, env, timeout):
+    """Runs cmd in its own process group; at the timeout SIGTERM, then SIGKILL, to the whole group (npx leaves mobilecli
+    behind otherwise, and mcp.py stops while an `agent install` for the device runs). Returns (exit code or None, output)."""
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env, start_new_session=True)
+    try:
+        out = p.communicate(timeout=timeout)[0]
+        return p.returncode, out
+    except subprocess.TimeoutExpired:
+        for sig in (signal.SIGTERM, signal.SIGKILL):
+            try:
+                os.killpg(p.pid, sig)
+                return None, p.communicate(timeout=5)[0]
+            except subprocess.TimeoutExpired:
+                continue
+            except ProcessLookupError:
+                break
+    return None, ""
+
+
+def start_agent(me, udid, was_up):
+    """Installs and runs the agent right after the boot, so a later first call of mobile-mcp doesn't push the App behind
+    the Home Screen. SIMULATOR_AGENT=0 skips it (page-check's safari-touch never uses mobile-mcp)."""
+    if os.environ.get("SIMULATOR_AGENT") == "0":
+        return 0
+    if not agents(udid)[0]:
+        cmd, env = mobilecli()
+        start = time.monotonic()
+        failed, answer = None, ""
+        for step in ("agent install", "apps foreground"):  # install puts the agent on the simulator, the first call after it runs it
+            code, out = run_group(cmd + step.split() + ["--device", udid], env, max(1, BOOT_WAIT - (time.monotonic() - start)))
+            answer = out.strip() or "(no output)"
+            failed = f"`{step}` gave no answer within {BOOT_WAIT:g} s (SIMULATOR_BOOT_WAIT)" if code is None else (
+                f"`{step}` exited {code}" if code else None)
+            if failed:
+                break
+        while not failed and not agents(udid)[0]:  # the agent may need a moment after the call
+            if time.monotonic() - start > BOOT_WAIT:
+                failed = f"left no agent after {BOOT_WAIT:g} s (SIMULATOR_BOOT_WAIT)"
+            else:
+                time.sleep(0.5)
+        if failed:
+            sys.exit(f"{udid} is booted, but its agent did not start: {failed}:\n{answer}\n"
+                     f"Next: G-SIM-12, \"Agent won't start\" (skill ios-app-pipeline, reference/gotchas-simulator.md).")
+        print(f"agent up after {time.monotonic() - start:.0f} s", file=sys.stderr)
+        if was_up:  # the start puts the App that was in front behind the Home Screen, and port exits 0 now: no later hint
+            print(f"{udid} was booted already: the App in front is behind the Home Screen now. Relaunch it: "
+                  f"xcrun simctl launch {udid} <bundle id>", file=sys.stderr)
+    return port(me, udid, sys.stderr)  # shared or twice: its message and exit 1
+
+
+def agents(udid):
+    """(ports of udid's agent, other simulators sharing one of them), from ps."""
     p = run(PS, "-E", "-ww", "-o", "command=", "-e")
     if p.returncode:
         sys.exit(f"ps failed: {p.stderr.strip()}")
-    agents = [m.groups() for m in map(AGENT_LINE.search, p.stdout.splitlines()) if m]
-    ports = [pt for u, pt in agents if u == udid]
+    found = [m.groups() for m in map(AGENT_LINE.search, p.stdout.splitlines()) if m]
+    ports = [pt for u, pt in found if u == udid]
+    return ports, sorted({u for u, pt in found if pt in ports and u != udid})
+
+
+def port(me, udid, out=None):
+    own(udid, me, missing=3)
+    ports, sharing = agents(udid)
     if not ports:
-        print(f"No devicekit agent runs for {udid}: mobile-mcp's first call on it starts one. Check again after it.",
-              file=sys.stderr)
+        print(f"No devicekit agent runs for {udid}: bin/simulator boot starts one (bin/mcp.py's first call does too, "
+              f"and leaves the App behind the Home Screen). Check again after it.", file=sys.stderr)
         return 4
-    sharing = sorted({u for u, pt in agents if pt in ports and u != udid})
     if len(ports) > 1 or sharing:
         sys.exit(f"Port {', '.join(sorted(set(ports)))} of {udid} is shared with {', '.join(sharing) or 'a second agent of its own'}: "
                  f"tap nothing. Terminate your own agent (never another's) and check again after the next call:\n"
                  f"  xcrun simctl terminate {udid} {AGENT}")
-    print(f"{udid}: port {ports[0]}, not shared")
+    print(f"{udid}: port {ports[0]}, not shared", file=out or sys.stdout)
     return 0
 
 
@@ -327,6 +402,26 @@ esac
 '''
 
 
+# a fake mobilecli: logs its arguments and MOBILECLI_HOME; `agent install` exits $FAKE_INSTALL_CODE (or hangs with
+# $FAKE_INSTALL_HANG); `apps foreground` starts the agent (a file the fake ps lists) unless $FAKE_NO_AGENT
+FAKE_MOBILECLI = r'''#!%s
+import os, sys
+d = os.environ["FAKE_DIR"]
+open(d + "/mobilecli.log", "a").write(" ".join(sys.argv[1:]) + " | " + os.environ.get("MOBILECLI_HOME", "") + "\n")
+if sys.argv[1] == "agent":
+    if os.environ.get("FAKE_INSTALL_HANG"):  # a child too, as npx has: both pids go to a file the test checks
+        import subprocess, time
+        c = subprocess.Popen(["sleep", "30"])
+        open(d + "/hang.pids", "w").write(f"{os.getpid()} {c.pid}")
+        time.sleep(30)
+    print(os.environ.get("FAKE_INSTALL_OUT", "agent installed"))
+    sys.exit(int(os.environ.get("FAKE_INSTALL_CODE", "0")))
+if not os.environ.get("FAKE_NO_AGENT"):
+    open(d + "/agent", "w").write(sys.argv[-1])
+print("SpringBoard")
+'''
+
+
 def self_test():
     failures = []
     with tempfile.TemporaryDirectory() as t:
@@ -339,10 +434,16 @@ def self_test():
             f.write(FAKE_XCRUN % sys.executable)
         ps = os.path.join(t, "ps")
         os.chmod(xcrun, 0o755)
-        env = {k: v for k, v in os.environ.items() if k not in ("SIMULATOR_CAP", "SIMULATOR_RUNTIME", "SIMULATOR_BOOT_WAIT")}
-        env.update(SIMULATOR_BOOT_QUEUE="0", SIMULATOR_BOOT_POLL="0.2", XCRUN=xcrun, PS=ps, FAKE_DIR=t, SIMULATOR_LOCK=os.path.join(t, "caches", "lock"),
+        env = {k: v for k, v in os.environ.items() if k not in ("SIMULATOR_CAP", "SIMULATOR_RUNTIME", "MOBILECLI_HOME")}
+        env.update(SIMULATOR_BOOT_WAIT="4", SIMULATOR_AGENT="0",  # the agent cases turn it on; a case that boots must never wait 600 s
+                   SIMULATOR_BOOT_QUEUE="0", SIMULATOR_BOOT_POLL="0.2", XCRUN=xcrun, PS=ps, FAKE_DIR=t, SIMULATOR_LOCK=os.path.join(t, "caches", "lock"),
                    SIMULATOR_CC=os.path.join(t, "no-such-cc"),  # no bin/cc: the local cap, whatever this Mac has
                    CC_SATELLITE_DIR=os.path.join(t, "no-token"))  # and no Satellite token unless a case sets one
+        cli = os.path.join(t, "mobilecli")
+        with open(cli, "w") as f:
+            f.write(FAKE_MOBILECLI % sys.executable)
+        os.chmod(cli, 0o755)
+        env["MCP_MOBILECLI"] = cli  # as bin/mcp.py's own self-test does
         cc = os.path.join(t, "cc")
         with open(cc, "w") as f:
             f.write(FAKE_CC)
@@ -358,9 +459,11 @@ def self_test():
             with open(os.path.join(t, "runtimes.json"), "w") as f:
                 json.dump({"runtimes": runtimes or []}, f)
             with open(ps, "w") as f:
-                f.write("#!/bin/sh\ncat <<'EOF'\n" + ps_out + "EOF\n")
+                f.write("#!/bin/sh\ncat <<'EOF'\n" + ps_out + "EOF\n"
+                        '[ -f "$FAKE_DIR/agent" ] && echo "/x/Devices/$(cat "$FAKE_DIR/agent")/data/devicekit-iosUITests-Runner'
+                        '.app/devicekit-iosUITests-Runner DEVICEKIT_LISTEN_PORT=13005"\nexit 0\n')
             os.chmod(ps, 0o755)
-            for stale in ("log", "later.json", "looks", "cc.log"):
+            for stale in ("log", "later.json", "looks", "cc.log", "agent", "mobilecli.log"):
                 if os.path.exists(os.path.join(t, stale)):
                     os.remove(os.path.join(t, stale))
             if later:
@@ -442,6 +545,51 @@ def self_test():
              err=["covers one simulator", "bin/simulator down first"], cc_calls=[], **L)
         case("loan: own Booted simulator borrows once, boots nothing", [("A", f"{me} iPhone 17", "Booted"), other, ("C", "x", "Booted")],
              ["boot", "A"], 0, ["simctl bootstatus A"], cc_calls=["simulator borrow"], **L)
+        # the agent: boot starts it with mcp.py's mobilecli, in that version's own folder, and returns once port sees it
+        pin_version = lambda: mobilecli()[0][-1].split("@")[-1]
+        U = "11111111-1111-1111-1111-111111111111"
+        UA = (U, f"{me} iPhone 17", "Shutdown")
+        ON = dict(SIMULATOR_AGENT="1")
+        case("agent: started after bootstatus, then port sees it", [UA], ["boot", U], 0, [f"simctl boot {U}", f"simctl bootstatus {U}"],
+             err=["agent up after"], **ON)
+        if "was booted already" in open(os.path.join(t, "log")).read():
+            failures.append("agent: fresh boot")
+        started = open(os.path.join(t, "mobilecli.log")).read().splitlines()
+        os.environ.pop("MOBILECLI_HOME", None)  # the caller's folder must not leak into the expected one
+        cmd, cenv = mobilecli()  # mcp.py's pin, not a copy of it
+        home = cenv["MOBILECLI_HOME"]
+        want = [f"agent install --device {U} | {home}", f"apps foreground --device {U} | {home}"]
+        if started != want or not home.endswith(pin_version()):
+            failures.append(f"agent: mobilecli ran {started}, want {want}")
+        p = case("agent: stdout stays empty", [UA], ["boot", U], 0, None, **ON)
+        if p.stdout:
+            failures.append(f"agent: boot printed {p.stdout!r} on stdout")
+        case("agent: the caller's MOBILECLI_HOME wins", [UA], ["boot", U], 0, None, MOBILECLI_HOME="/odd/home", **ON)
+        if open(os.path.join(t, "mobilecli.log")).read().split("|")[-1].strip() != "/odd/home":
+            failures.append("agent: MOBILECLI_HOME of the caller not used")
+        line_u = ("/x/Devices/%s/data/devicekit-iosUITests-Runner.app/devicekit-iosUITests-Runner DEVICEKIT_LISTEN_PORT=13005\n" % U)
+        case("agent: already running, nothing started", [(U, f"{me} iPhone 17", "Booted")], ["boot", U], 0, ["simctl bootstatus " + U],
+             ps_out=line_u, **ON)
+        if os.path.exists(os.path.join(t, "mobilecli.log")):
+            failures.append("agent: started a second one")
+        case("agent: already Booted, no agent: relaunch notice", [(U, f"{me} iPhone 17", "Booted")], ["boot", U], 0, ["simctl bootstatus " + U],
+                 err=["was booted already", f"xcrun simctl launch {U} <bundle id>"], **ON)
+        case("agent: SIMULATOR_AGENT=0 starts nothing", [UA], ["boot", U], 0, None, SIMULATOR_AGENT="0")
+        if os.path.exists(os.path.join(t, "mobilecli.log")):
+            failures.append("agent: SIMULATOR_AGENT=0 still ran mobilecli")
+        case("agent: never appears, simulator left booted", [UA], ["boot", U], 1, [f"simctl boot {U}", f"simctl bootstatus {U}"],
+             err=["booted, but its agent did not start", "left no agent after 1 s", "G-SIM-12"], FAKE_NO_AGENT="1", SIMULATOR_BOOT_WAIT="1", **ON)
+        case("agent: install fails, prints mobilecli's answer", [UA], ["boot", U], 1, None,
+             err=["`agent install` exited 3", "no space left", "G-SIM-12"], FAKE_INSTALL_CODE="3", FAKE_INSTALL_OUT="no space left", FAKE_NO_AGENT="1", **ON)
+        case("agent: install hangs, its whole group is killed", [UA], ["boot", U], 1, None, err=["`agent install` gave no answer within 1 s"],
+             FAKE_INSTALL_HANG="1", SIMULATOR_BOOT_WAIT="1", **ON)
+        pids = open(os.path.join(t, "hang.pids")).read().split()
+        time.sleep(0.3)
+        alive = [x for x in pids if subprocess.run(["kill", "-0", x], capture_output=True).returncode == 0]
+        if len(pids) < 2 or alive:  # the fake's own pid and its child's
+            failures.append(f"agent: timeout left {alive or 'no pids written'} of {pids} running")
+        case("agent: a failed start keeps the Loan", [UA], ["boot", U], 1, None, err=["agent did not start"],
+             cc_calls=["simulator borrow"], FAKE_NO_AGENT="1", SIMULATOR_BOOT_WAIT="1", **ON, **L)
         case("return with no bin/cc: exit 0, no call", [A], ["return"], 0, [], cc_calls=[])
         case("return on a Satellite: exit 0, no call", [A], ["return"], 0, [], cc_calls=[], CC_SATELLITE_DIR=sat, **L)
         case("loan: down returns it", [("A", f"{me} iPhone 17", "Booted")], ["down"], 0, ["simctl shutdown A"],

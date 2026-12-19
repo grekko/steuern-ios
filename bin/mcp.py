@@ -32,7 +32,8 @@ No address bar is involved, so no autocomplete. Safari stays in front: launch yo
 Sets DO_NOT_TRACK=1 for the server and mobilecli: it turns mobile-mcp's telemetry off (since 1.0.18).
 Port guard (mobilecli 1.0.27 fixed the shared port, G-SIM-13;
 keep this while any App on the Mac runs an older pin): on a simulator, it checks `simulator port <udid>`
-(the script next to this one, the App's bin/; $SIMULATOR_BIN overrides it) before every tool, and stops on a shared port. When no agent runs yet, it sends
+(the script next to this one, the App's bin/; $SIMULATOR_BIN overrides it) before every tool, and stops on a shared port. `bin/simulator boot`
+normally started the agent already; this is the fallback for an agent that died or a simulator booted another way. When no agent runs, it sends
 mobile_list_elements_on_screen as a warm-up (retried once on a failure, which is usually a timeout: G-SIM-1), runs no
 tool and exits 4: the warm-up leaves the App behind the Home Screen, so relaunch it (`xcrun simctl launch <udid>
 <bundle id>`) and run the same command again. Before every tool (a screen read, a screenshot and `tap` too), it answers
