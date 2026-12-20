@@ -8,6 +8,6 @@ Shared by every iPhone App built from the `ios-app-pipeline` blueprint. `AGENTS.
 
 ## Helpers and files
 
-- **Blueprint helpers (`bin/*`, `bin/mcp.py`, this file):** before relying on one, run `~/.claude/skills/ios-app-pipeline/catch-up --check`. When it lists one as behind, run `catch-up` without `--check` and commit the copy on its own; name each one it lists as changed in the App in your Handback.
+- **Blueprint helpers (`bin/*`, `bin/mcp.py`, this file):** `bin/simulator` and `bin/mcp.py` are shims that run the blueprint's own files: a change either needs goes into the blueprint (`ios-app-pipeline` skill), never into this repo. An alert of the App's own that `bin/mcp.py` should answer goes into `mcp-prompts.json` beside `project.yml` (`python3 bin/mcp.py --help`). Before relying on a helper, run `~/.claude/skills/ios-app-pipeline/catch-up --check`. When it lists one as behind, run `catch-up` without `--check` and commit the copy on its own; name each one it lists as changed in the App in your Handback.
 - A Markdown file over about 50 KB comes back cut short from a plain Read: split it at its headings into parts that lie flat beside it, the core listing its parts at the end (a spec: the file list in `docs/spec/README.md`). `bin/md-size` refuses one on every commit; a finished file that is only grepped can be exempted in `bin/md-size-exempt.txt`.
 - **Debug-only code:** after adding one, put its line in `bin/release-gate-list.txt` in the same commit and run `bin/release-gate` (skill `ios-app-pipeline`, `reference/testflight.md` step 2).
