@@ -65,9 +65,9 @@ EOF
   echo 'struct Widget {}' > "$t/repo/Widget/Widget.swift"
   echo 'struct Tests {}' > "$t/repo/Tests/Tests.swift"
   # Each fake logs its call; the gate fails when $t/gate-fails exists.
-  for tool in xcodegen security; do
-    printf '#!/bin/sh\necho "%s $*" >> "%s/calls"\n' "$tool" "$t" > "$t/shims/$tool"
-  done
+  printf '#!/bin/sh\necho "xcodegen $*" >> "%s/calls"\n' "$t" > "$t/shims/xcodegen"
+  # security takes its commands on stdin (the password stays off the command line): its fake logs them as one call.
+  printf '#!/bin/sh\necho "security $* $(cat)" >> "%s/calls"\n' "$t" > "$t/shims/security"
   # The xcodebuild fake also records the first PATH entry of each call (G-XC-14).
   printf '#!/bin/sh\necho "xcodebuild $*" >> "%s/calls"\ncase "$*" in *-exportArchive*) echo "export ${PATH%%%%:*}" >> "%s/paths";; *) echo "archive ${PATH%%%%:*}" >> "%s/paths";; esac\n' "$t" "$t" "$t" > "$t/shims/xcodebuild"
   # The tests run with HOME in $t/home, where a mise shim of ruby refuses to run: this one runs it with the real HOME.
@@ -103,7 +103,7 @@ EOF
   check "the export runs with /usr/bin first on PATH (Homebrew's rsync breaks it), the archive keeps PATH" 'grep -qx "archive $t/shims" "$t/paths" && grep -qx "export /usr/bin" "$t/paths"'
   XCODEBUILD_JOBS=3 tf || true
   check "XCODEBUILD_JOBS sets -jobs" 'grep -q "^xcodebuild .*-jobs 3 .* archive$" "$t/calls"'
-  check "keychain unlocked with the config's password" 'grep -q "^security unlock-keychain -p pw " "$t/calls"'
+  check "keychain unlocked with the config's password" 'grep -q "^security -i unlock-keychain -p \"pw\" " "$t/calls"'
   tf --export || true
   check "--export: ExportOptions says export" 'grep -q "<string>export</string>" "$t/repo/build/testflight/ExportOptions.plist"'
   : > "$t/gate-fails"
@@ -161,7 +161,7 @@ EOF
   # The keychain: ASC_KEYCHAIN (environment, then config; a full path or a name under signing/), else <name>.keychain-db,
   # else the only *.keychain-db, else an error naming ASC_KEYCHAIN.
   signing=$t/home/.appstoreconnect/signing
-  unlocked() { grep -q "^security unlock-keychain -p pw $1\$" "$t/calls"; }
+  unlocked() { grep -q "^security -i unlock-keychain -p \"pw\" \"$1\"\$" "$t/calls"; }
   tf || true
   check "keychain: <name in lower case>.keychain-db" 'unlocked "$signing/fake.keychain-db"'
   : > "$signing/other.keychain-db"
@@ -294,7 +294,7 @@ else
   keychain=${found[0]}
 fi
 password=$(sed -n 's/^ASC_KEYCHAIN_PASSWORD=//p' "$HOME/.appstoreconnect/config" 2>/dev/null || true)
-if [ -n "$password" ]; then security unlock-keychain -p "$password" "$keychain"; fi
+if [ -n "$password" ]; then printf 'unlock-keychain -p "%s" "%s"\n' "$password" "$keychain" | security -i; fi
 auth=()
 if [ -n "${ASC_KEY_ID:-}" ]; then
   auth=(-authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8"
