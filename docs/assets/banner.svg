@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="400" viewBox="0 0 1280 400" role="img" aria-labelledby="title desc">
-  <title id="title">Steuern — Personal tax tracking for iPhone and iPad</title>
-  <desc id="desc">Stylised banner for the Steuern iOS and iPadOS app showing the Steuern paragraph icon, title, tagline, and abstract iPad and iPhone views with colour-blind-safe cyan and orange status accents.</desc>
+  <title id="title">Steuern — Personal tax companion for iPhone and iPad</title>
+  <desc id="desc">Stylised banner for the Steuern iOS and iPadOS companion app showing the Steuern section-sign icon, title, tagline, and abstract iPad and iPhone views featuring the Fällig-Widget with colour-blind-safe cyan and orange accents and lock-screen privacy.</desc>
 
   <defs>
     <!-- Canvas clip & background gradients -->
@@ -16,43 +16,42 @@
 
     <radialGradient id="glowBlue" cx="72%" cy="38%" r="48%">
       <stop offset="0%" stop-color="#2A78D6" stop-opacity="0.30"/>
-      <stop offset="55%" stop-color="#1E40AF" stop-opacity="0.11"/>
+      <stop offset="55%" stop-color="#1E40AF" stop-opacity="0.10"/>
       <stop offset="100%" stop-color="#090F1D" stop-opacity="0"/>
     </radialGradient>
 
-    <radialGradient id="glowCyan" cx="88%" cy="20%" r="36%">
+    <radialGradient id="glowCyan" cx="88%" cy="22%" r="36%">
       <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.18"/>
       <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
     </radialGradient>
 
     <radialGradient id="glowAmber" cx="62%" cy="88%" r="34%">
-      <stop offset="0%" stop-color="#FF9F0A" stop-opacity="0.11"/>
+      <stop offset="0%" stop-color="#FF9F0A" stop-opacity="0.10"/>
       <stop offset="100%" stop-color="#FF9F0A" stop-opacity="0"/>
     </radialGradient>
 
-    <!-- App icon gradient (mirrors App/AppIcon.icon/icon.json blue tones) -->
+    <!-- App icon gradient (mirrors Steuern AppIcon.icon blue tones) -->
     <linearGradient id="iconGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#2966C7"/>
-      <stop offset="100%" stop-color="#081A4D"/>
+      <stop offset="0%" stop-color="#2E6FD4"/>
+      <stop offset="100%" stop-color="#091B4F"/>
     </linearGradient>
 
-    <!-- Background horizon ribbon gradients -->
-    <linearGradient id="bgCurveGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+    <!-- Background fiscal timeline ribbon gradients -->
+    <linearGradient id="bgRibbonGrad" x1="0%" y1="0%" x2="100%" y2="0%">
       <stop offset="0%" stop-color="#2A78D6" stop-opacity="0.0"/>
-      <stop offset="35%" stop-color="#38BDF8" stop-opacity="0.40"/>
-      <stop offset="100%" stop-color="#7DD3FC" stop-opacity="0.70"/>
+      <stop offset="32%" stop-color="#38BDF8" stop-opacity="0.42"/>
+      <stop offset="100%" stop-color="#7DD3FC" stop-opacity="0.75"/>
     </linearGradient>
 
-    <linearGradient id="bgAreaGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+    <linearGradient id="bgRibbonArea" x1="0%" y1="0%" x2="0%" y2="100%">
       <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.12"/>
       <stop offset="100%" stop-color="#38BDF8" stop-opacity="0.0"/>
     </linearGradient>
 
-    <!-- Fiscal progress bar gradient -->
-    <linearGradient id="progressGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#2A78D6"/>
-      <stop offset="65%" stop-color="#38BDF8"/>
-      <stop offset="100%" stop-color="#7DD3FC"/>
+    <linearGradient id="timelineBarGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FF9F0A"/>
+      <stop offset="45%" stop-color="#3987E5"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
     </linearGradient>
 
     <!-- Device frame gradients & soft elevation shadows -->
@@ -78,6 +77,14 @@
 
     <filter id="glyphShadow" x="-25%" y="-25%" width="150%" height="150%">
       <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#020617" flood-opacity="0.45"/>
+    </filter>
+
+    <filter id="softGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="4" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
     </filter>
 
     <clipPath id="ipadScreenClip">
@@ -108,24 +115,23 @@
       <line x1="1024" y1="0" x2="1024" y2="400"/>
     </g>
 
-    <!-- Subtle decorative watermark paragraph emblem in deep background -->
-    <g transform="translate(476, 18) scale(0.36)" opacity="0.035">
-      <path fill="#7DD3FC" d="M512.0 814.1Q465.9 814.1 430.1 799.9Q394.2 785.8 372.9 760.4Q351.5 735.0 348.5 701.9L348.2 697.7L444.5 697.7L444.9 699.6Q448.5 718.6 467.2 730.4Q485.8 742.2 512.9 742.2Q541.9 742.2 559.3 730.1Q576.7 718.1 576.7 698.8L576.7 698.1Q576.7 687.5 571.0 679.0Q565.3 670.5 553.3 663.7Q541.4 656.9 522.2 651.7L455.8 631.8Q396.9 614.7 370.3 589.2Q343.8 563.6 343.8 526.0L343.8 524.7Q343.8 494.2 365.0 469.3Q386.1 444.4 420.8 435.1L420.8 420.5L509.2 420.5L509.2 449.9Q489.7 451.4 474.0 459.2Q458.4 466.9 449.4 479.0Q440.5 491.2 440.5 506.1L440.5 506.8Q440.5 525.6 453.7 538.4Q467.0 551.1 492.7 558.7L568.2 582.2Q608.3 594.4 632.1 611.0Q656.0 627.6 666.6 648.8Q677.2 669.9 677.2 696.5L677.2 697.2Q677.2 732.3 656.4 758.7Q635.6 785.1 598.5 799.6Q561.4 814.1 512.0 814.1ZM514.8 604.2L514.8 574.8Q544.5 571.9 564.4 556.5Q584.2 541.1 584.2 518.6L584.2 517.9Q584.2 498.9 570.8 486.2Q557.4 473.6 531.3 466.0L455.8 442.5Q416.0 430.5 392.3 413.9Q368.6 397.3 358.0 375.7Q347.5 354.1 347.5 327.7L347.5 327.0Q347.6 291.8 368.2 265.6Q388.8 239.3 425.5 224.6Q462.3 209.9 511.1 209.9Q556.8 209.9 591.8 223.6Q626.8 237.3 648.0 262.0Q669.1 286.6 672.8 319.8L673.4 324.5L577.9 324.5L577.4 321.9Q573.7 303.6 556.3 292.7Q538.9 281.8 512.4 281.8Q484.2 281.8 466.6 293.9Q449.1 306.1 448.7 325.2L448.7 325.9Q448.7 341.8 461.3 353.4Q473.9 365.1 501.8 373.0L568.2 392.9Q627.1 410.0 653.7 435.2Q680.2 460.4 680.2 496.8L680.2 497.5Q680.2 529.7 659.0 555.1Q637.9 580.5 603.2 589.6L603.2 604.2Z"/>
-    </g>
+    <!-- Subtle background fiscal due-date horizon ribbon behind devices -->
+    <path d="M550 356 L660 356 L660 304 L820 304 L820 242 L1010 242 L1010 162 L1280 162 L1280 400 L550 400 Z"
+          fill="url(#bgRibbonArea)"/>
+    <path d="M550 356 L660 356 L660 304 L820 304 L820 242 L1010 242 L1010 162 L1280 162"
+          fill="none" stroke="url(#bgRibbonGrad)" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>
+    <!-- Ambient milestone nodes along the horizon -->
+    <circle cx="660" cy="304" r="3.5" fill="#FF9F0A" fill-opacity="0.75"/>
+    <circle cx="1224" cy="162" r="4" fill="#7DD3FC" filter="url(#softGlow)"/>
+    <circle cx="1224" cy="162" r="2.2" fill="#FFFFFF"/>
 
-    <!-- Sweeping fiscal horizon wave behind devices -->
-    <path d="M560 356 C650 344, 710 318, 790 296 C875 272, 940 242, 1020 210 C1100 178, 1180 144, 1280 124 L1280 400 L560 400 Z"
-          fill="url(#bgAreaGrad)"/>
-    <path d="M560 356 C650 344, 710 318, 790 296 C875 272, 940 242, 1020 210 C1100 178, 1180 144, 1280 124"
-          fill="none" stroke="url(#bgCurveGrad)" stroke-width="2" stroke-linecap="round"/>
-
-    <!-- LEFT COLUMN: App Icon + Title + Tagline + Capability Pills -->
+    <!-- LEFT COLUMN: App Icon + Title + Tagline + Native Capability Pills -->
     <g transform="translate(76, 92)">
       <!-- Steuern App Icon Squircle (78x78) -->
       <rect x="0" y="0" width="78" height="78" rx="18" ry="18" fill="url(#iconGrad)" filter="url(#iconShadow)"/>
       <rect x="0.75" y="0.75" width="76.5" height="76.5" rx="17.25" ry="17.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.24" stroke-width="1.5"/>
 
-      <!-- Authentic Steuern § glyph (from App/AppIcon.icon/Assets/paragraph.svg, scaled to 78x78) -->
+      <!-- Authentic Steuern § (Paragraph) glyph from AppIcon.icon -->
       <g transform="scale(0.076171875)" filter="url(#glyphShadow)">
         <path fill="#FFFFFF" d="M512.0 814.1Q465.9 814.1 430.1 799.9Q394.2 785.8 372.9 760.4Q351.5 735.0 348.5 701.9L348.2 697.7L444.5 697.7L444.9 699.6Q448.5 718.6 467.2 730.4Q485.8 742.2 512.9 742.2Q541.9 742.2 559.3 730.1Q576.7 718.1 576.7 698.8L576.7 698.1Q576.7 687.5 571.0 679.0Q565.3 670.5 553.3 663.7Q541.4 656.9 522.2 651.7L455.8 631.8Q396.9 614.7 370.3 589.2Q343.8 563.6 343.8 526.0L343.8 524.7Q343.8 494.2 365.0 469.3Q386.1 444.4 420.8 435.1L420.8 420.5L509.2 420.5L509.2 449.9Q489.7 451.4 474.0 459.2Q458.4 466.9 449.4 479.0Q440.5 491.2 440.5 506.1L440.5 506.8Q440.5 525.6 453.7 538.4Q467.0 551.1 492.7 558.7L568.2 582.2Q608.3 594.4 632.1 611.0Q656.0 627.6 666.6 648.8Q677.2 669.9 677.2 696.5L677.2 697.2Q677.2 732.3 656.4 758.7Q635.6 785.1 598.5 799.6Q561.4 814.1 512.0 814.1ZM514.8 604.2L514.8 574.8Q544.5 571.9 564.4 556.5Q584.2 541.1 584.2 518.6L584.2 517.9Q584.2 498.9 570.8 486.2Q557.4 473.6 531.3 466.0L455.8 442.5Q416.0 430.5 392.3 413.9Q368.6 397.3 358.0 375.7Q347.5 354.1 347.5 327.7L347.5 327.0Q347.6 291.8 368.2 265.6Q388.8 239.3 425.5 224.6Q462.3 209.9 511.1 209.9Q556.8 209.9 591.8 223.6Q626.8 237.3 648.0 262.0Q669.1 286.6 672.8 319.8L673.4 324.5L577.9 324.5L577.4 321.9Q573.7 303.6 556.3 292.7Q538.9 281.8 512.4 281.8Q484.2 281.8 466.6 293.9Q449.1 306.1 448.7 325.2L448.7 325.9Q448.7 341.8 461.3 353.4Q473.9 365.1 501.8 373.0L568.2 392.9Q627.1 410.0 653.7 435.2Q680.2 460.4 680.2 496.8L680.2 497.5Q680.2 529.7 659.0 555.1Q637.9 580.5 603.2 589.6L603.2 604.2Z"/>
       </g>
@@ -138,7 +144,7 @@
       <!-- One-line tagline -->
       <text x="2" y="124"
             font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, sans-serif"
-            font-size="22" font-weight="400" letter-spacing="-0.2" fill="#CBD5E1">Personal tax tracking for iPhone and iPad</text>
+            font-size="22" font-weight="400" letter-spacing="-0.2" fill="#CBD5E1">Personal tax companion for iPhone and iPad</text>
 
       <!-- Subtle divider accent line -->
       <line x1="2" y1="152" x2="56" y2="152" stroke="#38BDF8" stroke-opacity="0.65" stroke-width="2" stroke-linecap="round"/>
@@ -147,25 +153,20 @@
       <g transform="translate(0, 174)"
          font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Helvetica, Arial, sans-serif"
          font-size="13" font-weight="500" fill="#CBD5E1">
-        <!-- Native Tabs -->
-        <rect x="0" y="0" width="108" height="30" rx="15" fill="#13203A" stroke="#334155" stroke-width="1"/>
+        <!-- Hotwire Native -->
+        <rect x="0" y="0" width="128" height="30" rx="15" fill="#13203A" stroke="#334155" stroke-width="1"/>
         <circle cx="15" cy="15" r="3.5" fill="#3987E5"/>
-        <text x="26" y="19.5">Native Tabs</text>
+        <text x="26" y="19.5">Hotwire Native</text>
 
         <!-- Fällig-Widget -->
-        <rect x="118" y="0" width="118" height="30" rx="15" fill="#13203A" stroke="#334155" stroke-width="1"/>
-        <circle cx="133" cy="15" r="3.5" fill="#38BDF8"/>
-        <text x="144" y="19.5">Fällig-Widget</text>
+        <rect x="138" y="0" width="116" height="30" rx="15" fill="#13203A" stroke="#334155" stroke-width="1"/>
+        <circle cx="153" cy="15" r="3.5" fill="#38BDF8"/>
+        <text x="164" y="19.5">Fällig-Widget</text>
 
-        <!-- Lock-Screen Safe -->
-        <rect x="246" y="0" width="146" height="30" rx="15" fill="#13203A" stroke="#334155" stroke-width="1"/>
-        <circle cx="261" cy="15" r="3.5" fill="#FF9F0A"/>
-        <text x="272" y="19.5">Lock-Screen Safe</text>
-
-        <!-- iPhone & iPad -->
-        <rect x="402" y="0" width="120" height="30" rx="15" fill="#13203A" stroke="#334155" stroke-width="1"/>
-        <circle cx="417" cy="15" r="3.5" fill="#7DD3FC"/>
-        <text x="428" y="19.5">iPhone &amp; iPad</text>
+        <!-- Lock-Screen Privacy -->
+        <rect x="264" y="0" width="160" height="30" rx="15" fill="#13203A" stroke="#334155" stroke-width="1"/>
+        <circle cx="279" cy="15" r="3.5" fill="#FF9F0A"/>
+        <text x="290" y="19.5">Lock-Screen Privacy</text>
       </g>
     </g>
 
@@ -177,92 +178,94 @@
       <rect x="678.75" y="54.75" width="406.5" height="284.5" rx="21.25" ry="21.25" fill="none" stroke="url(#deviceBezelStroke)" stroke-width="1.5"/>
     </g>
 
-    <!-- iPad Screen Contents (Abstract Übersicht: 3 tabs, summary card, quarterly horizon, upcoming entries) -->
+    <!-- iPad Screen Contents -->
     <g clip-path="url(#ipadScreenClip)">
       <rect x="688" y="64" width="388" height="266" fill="#0B1120"/>
 
-      <!-- Top native navigation bar with 3 tabs (Übersicht, Jahre, Finanzamt) -->
+      <!-- Top navigation bar (3 native tabs: Übersicht, Jahre, Finanzamt + key button) -->
       <rect x="688" y="64" width="388" height="36" fill="#10192D"/>
       <line x1="688" y1="100" x2="1076" y2="100" stroke="#1E293B" stroke-width="1"/>
+      <!-- Active tab pill: Übersicht -->
+      <rect x="706" y="74" width="60" height="16" rx="8" fill="#2A78D6" fill-opacity="0.32" stroke="#3987E5" stroke-opacity="0.6" stroke-width="1"/>
+      <rect x="716" y="80" width="40" height="4" rx="2" fill="#E2E8F0"/>
+      <!-- Inactive tab pills: Jahre, Finanzamt -->
+      <rect x="780" y="80" width="34" height="4" rx="2" fill="#475569"/>
+      <rect x="828" y="80" width="48" height="4" rx="2" fill="#475569"/>
 
-      <!-- Tab 1: Active Übersicht pill -->
-      <rect x="704" y="74" width="58" height="16" rx="8" fill="#2A78D6" fill-opacity="0.32" stroke="#3987E5" stroke-opacity="0.6" stroke-width="1"/>
-      <rect x="714" y="80" width="38" height="4" rx="2" fill="#E2E8F0"/>
-      <!-- Tab 2: Jahre -->
-      <rect x="774" y="80" width="32" height="4" rx="2" fill="#475569"/>
-      <!-- Tab 3: Finanzamt -->
-      <rect x="818" y="80" width="46" height="4" rx="2" fill="#475569"/>
-      <!-- Abstract key icon (Widget-Zugang button on Übersicht bar) -->
-      <g stroke="#94A3B8" stroke-width="1.4" fill="none" stroke-linecap="round">
-        <circle cx="992" cy="82" r="3"/>
-        <line x1="995" y1="82" x2="1003" y2="82"/>
-        <line x1="1000" y1="82" x2="1000" y2="85"/>
+      <!-- Subtle key icon (Widget-Zugang trigger on Übersicht bar) -->
+      <g transform="translate(978, 76)" stroke="#7DD3FC" stroke-opacity="0.85" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="4.5" cy="6" r="3.2"/>
+        <line x1="7.7" y1="6" x2="15" y2="6"/>
+        <line x1="12.5" y1="6" x2="12.5" y2="8.8"/>
+        <line x1="15" y1="6" x2="15" y2="8.2"/>
       </g>
 
       <!-- Main Übersicht Summary Card inside iPad -->
-      <rect x="704" y="114" width="300" height="94" rx="12" fill="#111B30" stroke="#1E293B" stroke-width="1"/>
+      <rect x="704" y="114" width="298" height="98" rx="12" fill="#111B30" stroke="#1E293B" stroke-width="1"/>
 
-      <!-- Abstract "Fällig bis ..." header & primary amount bar -->
-      <rect x="720" y="128" width="66" height="5.5" rx="2.75" fill="#64748B"/>
-      <rect x="720" y="141" width="110" height="11" rx="4.5" fill="#F1F5F9" fill-opacity="0.95"/>
+      <!-- Abstract "Fällig bis" header + total summary bar -->
+      <rect x="720" y="128" width="68" height="5.5" rx="2.75" fill="#64748B"/>
+      <rect x="720" y="140" width="112" height="11" rx="4.5" fill="#E2E8F0" fill-opacity="0.92"/>
+      <!-- Status count pill -->
+      <rect x="842" y="140.5" width="54" height="10" rx="5" fill="#38BDF8" fill-opacity="0.20"/>
+      <rect x="850" y="144" width="38" height="3" rx="1.5" fill="#38BDF8"/>
 
-      <!-- Secondary status pills (overdue warning in orange + refund badge in cyan) -->
-      <rect x="844" y="140" width="52" height="13" rx="6.5" fill="#FF9F0A" fill-opacity="0.18" stroke="#FF9F0A" stroke-opacity="0.45" stroke-width="0.8"/>
-      <circle cx="852" cy="146.5" r="2.2" fill="#FF9F0A"/>
-      <rect x="858" y="145" width="30" height="3" rx="1.5" fill="#FF9F0A"/>
+      <!-- Abstract Due-Date Horizon Timeline inside Summary Card -->
+      <rect x="720" y="174" width="266" height="4" rx="2" fill="#1E293B"/>
+      <rect x="720" y="174" width="196" height="4" rx="2" fill="url(#timelineBarGrad)" fill-opacity="0.85"/>
+      <!-- Timeline due-date nodes: overdue (orange), due (blue), due (light), refund (cyan) -->
+      <circle cx="748" cy="176" r="5" fill="#FF9F0A" fill-opacity="0.25"/>
+      <circle cx="748" cy="176" r="3" fill="#FF9F0A"/>
 
-      <rect x="904" y="140" width="46" height="13" rx="6.5" fill="#38BDF8" fill-opacity="0.18" stroke="#38BDF8" stroke-opacity="0.45" stroke-width="0.8"/>
-      <line x1="910.5" y1="146.5" x2="915.5" y2="146.5" stroke="#38BDF8" stroke-width="1.5" stroke-linecap="round"/>
-      <rect x="919" y="145" width="23" height="3" rx="1.5" fill="#38BDF8"/>
+      <circle cx="816" cy="176" r="3" fill="#3987E5"/>
+      <circle cx="884" cy="176" r="3" fill="#CBD5E1"/>
 
-      <!-- Abstract Fiscal Deadline Horizon (4-quarter cadence bar + markers) -->
-      <rect x="720" y="172" width="268" height="5" rx="2.5" fill="#1E293B"/>
-      <rect x="720" y="172" width="164" height="5" rx="2.5" fill="url(#progressGrad)"/>
+      <circle cx="948" cy="176" r="5" fill="#38BDF8" fill-opacity="0.25"/>
+      <circle cx="948" cy="176" r="3" fill="#38BDF8"/>
 
-      <!-- Quarter tick labels (abstract bars) & milestone nodes -->
-      <circle cx="748" cy="174.5" r="4.5" fill="#0B1120" stroke="#FF9F0A" stroke-width="2"/>
-      <circle cx="814" cy="174.5" r="4" fill="#38BDF8"/>
-      <circle cx="884" cy="174.5" r="4.5" fill="#0B1120" stroke="#7DD3FC" stroke-width="2"/>
-      <circle cx="954" cy="174.5" r="3.5" fill="#334155"/>
+      <!-- Subtle date tick captions beneath timeline -->
+      <rect x="735" y="188" width="26" height="3.5" rx="1.75" fill="#FF9F0A" fill-opacity="0.7"/>
+      <rect x="804" y="188" width="24" height="3.5" rx="1.75" fill="#475569"/>
+      <rect x="872" y="188" width="24" height="3.5" rx="1.75" fill="#475569"/>
+      <rect x="935" y="188" width="26" height="3.5" rx="1.75" fill="#38BDF8" fill-opacity="0.75"/>
 
-      <rect x="738" y="187" width="20" height="3.5" rx="1.75" fill="#475569"/>
-      <rect x="804" y="187" width="20" height="3.5" rx="1.75" fill="#475569"/>
-      <rect x="874" y="187" width="20" height="3.5" rx="1.75" fill="#475569"/>
-      <rect x="944" y="187" width="20" height="3.5" rx="1.75" fill="#475569"/>
+      <!-- Abstract Offene Buchungen Rows below summary card (geometric bars only, zero numbers) -->
+      <g transform="translate(704, 222)">
+        <!-- Row 1: Overdue (orange + ! warning icon as second signal) -->
+        <rect x="0" y="0" width="298" height="22" rx="6" fill="#111B30"/>
+        <rect x="10" y="8" width="52" height="6" rx="3" fill="#CBD5E1"/>
+        <rect x="74" y="9" width="44" height="4" rx="2" fill="#334155"/>
+        <!-- Orange overdue badge with exclamation mark -->
+        <rect x="170" y="5" width="54" height="12" rx="6" fill="#FF9F0A" fill-opacity="0.20"/>
+        <line x1="179" y1="8.2" x2="179" y2="11.6" stroke="#FF9F0A" stroke-width="1.6" stroke-linecap="round"/>
+        <circle cx="179" cy="13.8" r="0.9" fill="#FF9F0A"/>
+        <rect x="186" y="9.5" width="30" height="3" rx="1.5" fill="#FF9F0A"/>
+        <!-- Amount bar -->
+        <rect x="242" y="8" width="44" height="6" rx="3" fill="#E2E8F0"/>
 
-      <!-- Abstract Offene Buchungen Rows below summary card (geometric bars only, no real numbers) -->
-      <g transform="translate(704, 218)">
-        <!-- Row 1: Overdue entry (orange badge with ! + orange bar + neutral amount bar) -->
-        <rect x="0" y="0" width="300" height="22" rx="6" fill="#111B30"/>
-        <circle cx="13" cy="11" r="4.5" fill="#FF9F0A" fill-opacity="0.22"/>
-        <line x1="13" y1="8.7" x2="13" y2="11.5" stroke="#FF9F0A" stroke-width="1.4" stroke-linecap="round"/>
-        <circle cx="13" cy="13.4" r="0.8" fill="#FF9F0A"/>
-        <rect x="24" y="8" width="54" height="6" rx="3" fill="#E2E8F0"/>
-        <rect x="166" y="6" width="46" height="10" rx="5" fill="#FF9F0A" fill-opacity="0.20"/>
-        <rect x="174" y="9.5" width="30" height="3" rx="1.5" fill="#FF9F0A"/>
-        <rect x="240" y="8" width="48" height="6" rx="3" fill="#CBD5E1"/>
+        <!-- Row 2: Regular upcoming payment -->
+        <rect x="0" y="26" width="298" height="22" rx="6" fill="#111B30"/>
+        <rect x="10" y="34" width="60" height="6" rx="3" fill="#CBD5E1"/>
+        <rect x="82" y="35" width="38" height="4" rx="2" fill="#334155"/>
+        <rect x="188" y="35" width="36" height="4" rx="2" fill="#64748B"/>
+        <rect x="248" y="34" width="38" height="6" rx="3" fill="#E2E8F0"/>
 
-        <!-- Row 2: Upcoming entry (neutral) -->
-        <rect x="0" y="27" width="300" height="22" rx="6" fill="#111B30"/>
-        <circle cx="13" cy="38" r="3" fill="#475569"/>
-        <rect x="24" y="35" width="64" height="6" rx="3" fill="#CBD5E1"/>
-        <rect x="180" y="36" width="32" height="4" rx="2" fill="#64748B"/>
-        <rect x="246" y="35" width="42" height="6" rx="3" fill="#CBD5E1"/>
+        <!-- Row 3: Erstattung / Refund (cyan + minus sign as second signal) -->
+        <rect x="0" y="52" width="298" height="22" rx="6" fill="#111B30"/>
+        <rect x="10" y="60" width="48" height="6" rx="3" fill="#CBD5E1"/>
+        <rect x="70" y="61" width="46" height="4" rx="2" fill="#334155"/>
+        <rect x="188" y="61" width="36" height="4" rx="2" fill="#64748B"/>
+        <!-- Cyan refund badge with minus sign -->
+        <rect x="234" y="57" width="52" height="12" rx="6" fill="#38BDF8" fill-opacity="0.20"/>
+        <line x1="242" y1="63" x2="248" y2="63" stroke="#38BDF8" stroke-width="1.6" stroke-linecap="round"/>
+        <rect x="252" y="61.5" width="26" height="3" rx="1.5" fill="#38BDF8"/>
 
-        <!-- Row 3: Erstattung / Refund (cyan with minus sign) -->
-        <rect x="0" y="54" width="300" height="22" rx="6" fill="#111B30"/>
-        <circle cx="13" cy="65" r="3" fill="#38BDF8"/>
-        <rect x="24" y="62" width="48" height="6" rx="3" fill="#CBD5E1"/>
-        <rect x="180" y="63" width="32" height="4" rx="2" fill="#64748B"/>
-        <line x1="238" y1="65" x2="244" y2="65" stroke="#38BDF8" stroke-width="1.6" stroke-linecap="round"/>
-        <rect x="249" y="62" width="39" height="6" rx="3" fill="#38BDF8"/>
-
-        <!-- Row 4: Open amount (muted outline placeholder) -->
-        <rect x="0" y="81" width="300" height="22" rx="6" fill="#111B30"/>
-        <circle cx="13" cy="92" r="3" fill="#475569"/>
-        <rect x="24" y="89" width="58" height="6" rx="3" fill="#94A3B8"/>
-        <rect x="180" y="90" width="32" height="4" rx="2" fill="#64748B"/>
-        <rect x="242" y="88" width="46" height="8" rx="4" fill="none" stroke="#475569" stroke-width="1" stroke-dasharray="3 2"/>
+        <!-- Row 4: Open amount (Betrag offen — subtle outline pill) -->
+        <rect x="0" y="78" width="298" height="22" rx="6" fill="#111B30"/>
+        <rect x="10" y="86" width="54" height="6" rx="3" fill="#CBD5E1"/>
+        <rect x="76" y="87" width="42" height="4" rx="2" fill="#334155"/>
+        <rect x="188" y="87" width="36" height="4" rx="2" fill="#64748B"/>
+        <rect x="242" y="84" width="44" height="10" rx="5" fill="none" stroke="#475569" stroke-width="1" stroke-dasharray="3 2"/>
       </g>
     </g>
 
@@ -272,57 +275,60 @@
       <rect x="1018.75" y="70.75" width="180.5" height="298.5" rx="29.25" ry="29.25" fill="none" stroke="url(#deviceBezelStroke)" stroke-width="1.5"/>
     </g>
 
-    <!-- iPhone Screen Contents (Pure Black OLED — mirrors FaelligWidget) -->
+    <!-- iPhone Screen Contents (Pure Black OLED — matches Fällig-Widget) -->
     <g clip-path="url(#iphoneScreenClip)">
       <rect x="1026" y="78" width="166" height="284" fill="#05080F"/>
 
       <!-- Dynamic Island -->
-      <rect x="1082" y="88" width="54" height="14" rx="7" fill="#111827" stroke="#1F2937" stroke-width="1"/>
+      <rect x="1077" y="88" width="64" height="16" rx="8" fill="#111827" stroke="#1F2937" stroke-width="1"/>
 
-      <!-- Abstract Fällig-Widget Card (black surface, header + total + 3 entries + footer) -->
-      <rect x="1038" y="116" width="142" height="156" rx="18" fill="#0C111D" stroke="#1E293B" stroke-width="1"/>
+      <!-- Abstract Fällig-Widget Card (black background, high-contrast cyan/orange + second signal) -->
+      <rect x="1038" y="118" width="142" height="154" rx="18" fill="#0C111D" stroke="#1E293B" stroke-width="1"/>
 
-      <g transform="translate(1050, 130)">
-        <!-- Widget header: Fällig bis + primary total bar -->
-        <rect x="0" y="0" width="52" height="4.5" rx="2.25" fill="#64748B"/>
-        <rect x="0" y="11" width="76" height="10" rx="4" fill="#F8FAFC"/>
-        <rect x="0" y="27" width="44" height="4" rx="2" fill="#475569"/>
+      <g transform="translate(1050, 132)">
+        <!-- Widget Header: "Fällig bis" label + bold total bar -->
+        <rect x="0" y="0" width="48" height="4.5" rx="2.25" fill="#64748B"/>
+        <rect x="0" y="10" width="76" height="9" rx="3.5" fill="#F8FAFC"/>
+        <rect x="86" y="11.5" width="32" height="6" rx="3" fill="#38BDF8" fill-opacity="0.26"/>
+        <rect x="92" y="13.5" width="20" height="2.2" rx="1.1" fill="#38BDF8"/>
 
-        <line x1="0" y1="39" x2="118" y2="39" stroke="#1E293B" stroke-width="1"/>
+        <line x1="0" y1="28" x2="118" y2="28" stroke="#1E293B" stroke-width="1"/>
 
-        <!-- Row 1: Overdue (orange warning mark + orange pill + white bar) -->
-        <rect x="0" y="50" width="38" height="5.5" rx="2.75" fill="#F1F5F9"/>
-        <circle cx="50" cy="52.75" r="2.2" fill="#FF9F0A"/>
-        <rect x="55" y="50.5" width="21" height="4.5" rx="2.25" fill="#FF9F0A"/>
-        <rect x="88" y="50" width="30" height="5.5" rx="2.75" fill="#E2E8F0"/>
+        <!-- Widget Row 1: Overdue (orange + ! warning icon) -->
+        <rect x="0" y="38" width="42" height="5.5" rx="2.75" fill="#F1F5F9"/>
+        <circle cx="72" cy="40.75" r="4.5" fill="#FF9F0A" fill-opacity="0.22"/>
+        <line x1="72" y1="38.5" x2="72" y2="41.1" stroke="#FF9F0A" stroke-width="1.3" stroke-linecap="round"/>
+        <circle cx="72" cy="43" r="0.75" fill="#FF9F0A"/>
+        <rect x="81" y="38.25" width="37" height="5" rx="2.5" fill="#FF9F0A"/>
 
-        <!-- Row 2: Regular due entry -->
-        <rect x="0" y="71" width="42" height="5.5" rx="2.75" fill="#F1F5F9"/>
-        <rect x="52" y="71.5" width="24" height="4.5" rx="2.25" fill="#64748B"/>
-        <rect x="92" y="71" width="26" height="5.5" rx="2.75" fill="#E2E8F0"/>
+        <!-- Widget Row 2: Regular due payment -->
+        <rect x="0" y="61" width="48" height="5.5" rx="2.75" fill="#F1F5F9"/>
+        <rect x="64" y="62" width="18" height="3.5" rx="1.75" fill="#64748B"/>
+        <rect x="88" y="61.25" width="30" height="5" rx="2.5" fill="#E2E8F0"/>
 
-        <!-- Row 3: Erstattung / Refund (cyan minus sign + cyan bar) -->
-        <rect x="0" y="92" width="34" height="5.5" rx="2.75" fill="#F1F5F9"/>
-        <rect x="52" y="92.5" width="24" height="4.5" rx="2.25" fill="#64748B"/>
-        <line x1="82.5" y1="94.75" x2="87.5" y2="94.75" stroke="#38BDF8" stroke-width="1.6" stroke-linecap="round"/>
-        <rect x="91" y="92" width="27" height="5.5" rx="2.75" fill="#38BDF8"/>
+        <!-- Widget Row 3: Erstattung / Refund (cyan + minus sign) -->
+        <rect x="0" y="84" width="38" height="5.5" rx="2.75" fill="#F1F5F9"/>
+        <line x1="73" y1="86.75" x2="79" y2="86.75" stroke="#38BDF8" stroke-width="1.6" stroke-linecap="round"/>
+        <rect x="84" y="84.25" width="34" height="5" rx="2.5" fill="#38BDF8"/>
 
         <!-- Widget footer divider + count & timestamp bars -->
-        <line x1="0" y1="110" x2="118" y2="110" stroke="#1E293B" stroke-width="1"/>
-        <rect x="0" y="120" width="38" height="4" rx="2" fill="#64748B"/>
-        <rect x="92" y="120" width="26" height="4" rx="2" fill="#64748B"/>
+        <line x1="0" y1="104" x2="118" y2="104" stroke="#1E293B" stroke-width="1"/>
+        <rect x="0" y="114" width="44" height="4.5" rx="2.25" fill="#64748B"/>
+        <rect x="92" y="114" width="26" height="4.5" rx="2.25" fill="#475569"/>
       </g>
 
-      <!-- Abstract Lock-Screen Privacy Card below Widget -->
+      <!-- Abstract Lock-Screen Privacy Placeholder Card below Widget -->
       <rect x="1038" y="284" width="142" height="54" rx="16" fill="#0F172A" stroke="#26354F" stroke-width="1"/>
-      <!-- Padlock badge (cyan/blue) -->
-      <circle cx="1058" cy="311" r="11" fill="#38BDF8" fill-opacity="0.14"/>
-      <path d="M1054.5 310 V307.5 A3.5 3.5 0 0 1 1061.5 307.5 V310" fill="none" stroke="#38BDF8" stroke-width="1.6" stroke-linecap="round"/>
-      <rect x="1053" y="310" width="10" height="7.5" rx="2" fill="#38BDF8"/>
-      <!-- Abstract redacted placeholder lines -->
-      <rect x="1077" y="302" width="60" height="5" rx="2.5" fill="#E2E8F0"/>
-      <rect x="1077" y="313" width="44" height="4" rx="2" fill="#475569"/>
-      <rect x="1126" y="313" width="38" height="4" rx="2" fill="#334155"/>
+      <!-- Padlock icon in sky cyan -->
+      <circle cx="1058" cy="311" r="11" fill="#38BDF8" fill-opacity="0.16"/>
+      <g transform="translate(1053.5, 304.5)" fill="none" stroke="#38BDF8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2 5.2 V3.4 A2.5 2.5 0 0 1 7 3.4 V5.2"/>
+        <rect x="0.8" y="5.2" width="7.4" height="6.2" rx="1.6" fill="#38BDF8" fill-opacity="0.22"/>
+      </g>
+      <!-- Abstract redacted placeholder bars (figures hidden when locked) -->
+      <rect x="1077" y="300" width="46" height="5" rx="2.5" fill="#94A3B8" fill-opacity="0.55"/>
+      <rect x="1077" y="310" width="84" height="6.5" rx="3.25" fill="#334155" fill-opacity="0.85"/>
+      <rect x="1077" y="321" width="58" height="4.5" rx="2.25" fill="#1E293B"/>
 
       <!-- Home Indicator -->
       <rect x="1084" y="352" width="50" height="3.5" rx="1.75" fill="#475569"/>
