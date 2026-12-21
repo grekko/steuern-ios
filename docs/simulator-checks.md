@@ -25,7 +25,7 @@ How to run and check the App on a simulator. Logic in `Packages/SteuernKit` is c
 6. **Logs:** `xcrun simctl spawn "$udid" log show --info --last 5m --predicate 'subsystem == "de.grekko.steuern-ios"'`.
 7. **The stored tab list:** `xcrun simctl spawn "$udid" defaults read de.grekko.steuern-ios` doesn't show it (QA, 2026-12-16). Check it by launching with the stub stopped (row AB-3 (stored)).
 8. **Fresh sign-in:** `curl http://localhost:<port>/__logout` drops every session on the stub.
-9. **iPad:** `bin/simulator create "iPad Pro 13-inch (M5)"`. Set Settings › Multitasking & Gestures › Full Screen Apps first, or the app opens at its remembered window size and taps miss in a windowed app (G-SIM-6). Rotate with `mobile_set_orientation` (`portrait`, `landscape`).
+9. **iPad:** `bin/simulator create "iPad Pro 13-inch (M5)"`. Set Settings › Multitasking & Gestures › Full Screen Apps first, or the app opens at its remembered window size and taps miss in a windowed app (G-SIM-6). Rotate with `mobile_set_orientation` (`portrait`, `landscape`). Split View and Slide Over: switch to Windowed Apps (the Simulator's default), shrink the window by its bottom-right corner handle (`mobile_drag_on_screen`; the window controls show only once it is smaller than the screen), then long-press the green window control (`mobile_long_press_on_screen_at_coordinates`, `duration` 1500). Its menu offers Fill & Arrange (the second icon is the half tile) and Enter Slide Over. The window controls and their menu are SpringBoard's, not in the element list: tap them by position. In any window smaller than the screen the app's accessibility frames are offset from where it is drawn (G-SIM-6): `bin/mcp.py tap` by label misses, so tap the app's controls by position too. Rotating drops a tile back to a floating window: tile it again. If the status bar shows "◀ DockFolderViewService" after boot, relaunch the app (a long-press at the top left opens that service's panel).
 
 ## Against a local Steuern
 
@@ -94,9 +94,20 @@ Run against the stub. Spec IDs: `docs/spec/browse.md` and `docs/spec/widget.md`.
 
 ## Last run
 
-2026-12-19, iPad Pro 13-inch (M5) and iPhone 17, iOS 27, `bin/stub-server`, after ADR 0004 and the sheet-inset fix. Passed: the iPad row above in portrait and landscape; the Jahr sheet's H1 clear of the sheet's bar on iPad and iPhone (without `contentInsetAdjustmentBehavior = .never`). Not checked: the Fällig-Widget on an iPad Home Screen.
+2026-12-21, iPad Pro 13-inch (M5), iOS 27.3, `bin/stub-server`, Debug build after the iPad layout of ADR 0004 (no app change in this run, the previous commit). All passed.
+
+- **Fällig-Widget on an iPad Home Screen** (Windowed Apps; the extension offers `.systemSmall` and `.systemMedium`, `FaelligWidget.swift`):
+  - The gallery lists „Fällig" in both sizes with the made-up sample („1.234,50 €", „USt-VA 2026/11") before any answer (FW-14).
+  - Both added with the stub's answer: small „2.150,50 €", „4 offen · 1 ohne Betrag", orange „überfällig"; medium three rows, date column in place, orange „überfällig", cyan „–250,00 €" (FW-1 to FW-5).
+- **Slide Over and Fill & Arrange half tile beside Safari**, Windowed Apps, each in portrait and landscape; in each the tab bar and the Widget-Zugang sheet (🔑):
+  - Slide Over, portrait and landscape (about 375 pt wide): compact layout, tab bar at the bottom with icons, the sheet fills the window below its bar.
+  - Half tile, landscape (about 680 pt): top tab bar, title at the leading edge, the sheet a centred panel inside the window.
+  - Half tile, portrait (about 510 pt): compact layout, tab bar at the bottom, the sheet fills the window below its bar.
+- Full Screen Apps was used only to look for a Dock drag, which mobile-mcp can't make (no press-and-hold).
 
 Earlier runs:
+
+2026-12-19, iPad Pro 13-inch (M5) and iPhone 17, iOS 27, `bin/stub-server`, after ADR 0004 and the sheet-inset fix. Passed: the iPad row above in portrait and landscape; the Jahr sheet's H1 clear of the sheet's bar on iPad and iPhone (without `contentInsetAdjustmentBehavior = .never`).
 
 2026-12-14 (later), iPhone 17, iOS 27.0, `bin/stub-server`, after the widget was aligned with the Blueprint's pattern (3xx, Content-Type, sample, Keychain group from Info.plist, data-protection entitlement). Passed:
 - FW-9 on a fresh install: the paste saved the token with the group read from Info.plist (both built Info.plists hold `G42DG8HWAK.de.grekko.steuern-ios.shared`), and the small widget then showed the stub's answer through the no-redirect session (FW-1, small);
