@@ -1,6 +1,9 @@
 # Optional, for an App whose repo is or will be public: copy to the repo root as `.gitleaks.toml`. The pre-commit hook
 # (bin/git-hooks/pre-commit) runs gitleaks, which reads it from there. Adds two rules to gitleaks' defaults: a local macOS
-# home path (/Users/<name>/ names the person; the dummy /Users/x/ is fine) and a Cloudflare Access tenant hostname.
+# home path (/Users/<name>/ names the person; the dummy /Users/x/ is fine) and a Cloudflare Access tenant hostname
+# (<tenant>.cloudflareaccess.com; a bare suffix check such as ".cloudflareaccess.com" is fine). An App adds its own
+# allowlist as another [[allowlists]] table below this text, unchanged (catch-up finds the text and keeps it current):
+# gitleaks refuses the old [allowlist] / [rules.allowlist] tables next to [[allowlists]].
 title = "App gitleaks config"
 
 [extend]
@@ -10,7 +13,7 @@ useDefault = true
 id = "local-macos-home-path"
 description = "Local macOS user home directory path (/Users/<name>/)"
 regex = '''/Users/[A-Za-z0-9._-]+/'''
-[rules.allowlist]
+[[rules.allowlists]]
 regexes = [
   '''/Users/x/''',
 ]
@@ -18,9 +21,9 @@ regexes = [
 [[rules]]
 id = "cloudflare-access-hostname"
 description = "Cloudflare Access tenant hostname"
-regex = '''(?i)[a-z0-9.-]*\.cloudflareaccess\.com'''
+regex = '''(?i)[a-z0-9-]+\.cloudflareaccess\.com'''
 
-[allowlist]
+[[allowlists]]
 description = "Exclude this config file and git-ignored Xcode/SwiftPM build directories"
 paths = [
   '''^\.gitleaks\.toml$''',
