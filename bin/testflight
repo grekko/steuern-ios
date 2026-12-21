@@ -18,6 +18,7 @@
 # XCODEBUILD_JOBS (default 5) is the archive's xcodebuild -jobs.
 # The build number: max(commit count, highest build in App Store Connect + 1), via bin/asc; an upload is tagged testflight/<build>.
 # Between archive and export, bin/release-gate checks the archive (testflight.md step 2): a failure stops the upload.
+# An App with the listing as code (docs/app-store/push.py) gets `push.py check` before anything is built: a failure stops it.
 set -euo pipefail
 
 self_test() {
@@ -185,6 +186,16 @@ EOF
   check "an older bin/asc is named, no traceback, before building" '[ $code -ne 0 ] && [ ! -e "$t/calls" ] && grep -q "bin/asc is older than this script: copy files/bin/asc again" "$t/out" && ! grep -q Traceback "$t/out"'
   mv "$t/asc.real" "$t/repo/bin/asc"
 
+  # An App with docs/app-store/push.py: its check runs before anything is built; a failure stops the run.
+  mkdir -p "$t/repo/docs/app-store"
+  printf 'import os, sys\nopen(os.environ["FAKE_ASC"] + "/calls", "a").write("push.py %%s\\n" %% " ".join(sys.argv[1:]))\nsys.exit(os.path.exists(os.environ["FAKE_ASC"] + "/push-fails"))\n' > "$t/repo/docs/app-store/push.py"
+  tf || true
+  check "push.py check runs before the archive" '[ "$(head -1 "$t/calls")" = "push.py check" ] && grep -q "archive$" "$t/calls"'
+  : > "$t/push-fails"
+  tf && code=0 || code=$?
+  check "a failing push.py check stops before building" '[ $code -eq 1 ] && [ "$(cat "$t/calls")" = "push.py check" ] && grep -q "fix the listing" "$t/out"'
+  rm -rf "$t/push-fails" "$t/repo/docs"
+
   # A project.yml that cannot give what the build needs is refused with its reason, before any build step runs.
   refuses() {  # <name> <sed expression that breaks project.yml> <message the refusal holds>
     sed -i.bak "$2" "$t/repo/project.yml"
@@ -295,6 +306,11 @@ done <<< "$info"
 paths=(${sources[@]+"${sources[@]}"} Packages StoreKit project.yml bin/release-gate bin/release-gate-list.txt)
 if [ -n "$(git status --porcelain -- "${paths[@]}")" ]; then
   echo "Uncommitted changes in ${paths[*]}: commit first, so the build matches a commit." >&2
+  exit 1
+fi
+# The App Store listing (texts, limits, the App's own checks) must pass before a build goes up with it.
+if [ -f docs/app-store/push.py ] && ! python3 -I docs/app-store/push.py check > /dev/null; then
+  echo "docs/app-store/push.py check failed (its output is above): fix the listing first." >&2
   exit 1
 fi
 

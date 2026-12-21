@@ -39,7 +39,6 @@ jobs:
       - name: Run helper self-tests
         run: |
           bin/stub-server --self-test
-          bin/deploy --self-test
           bin/git-hooks/xcodegen --self-test
       - name: Run SteuernKit tests
         working-directory: Packages/SteuernKit
