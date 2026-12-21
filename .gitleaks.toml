@@ -1,0 +1,32 @@
+# Optional, for an App whose repo is or will be public: copy to the repo root as `.gitleaks.toml`. The pre-commit hook
+# (bin/git-hooks/pre-commit) runs gitleaks, which reads it from there. Adds two rules to gitleaks' defaults: a local macOS
+# home path (/Users/<name>/ names the person; the dummy /Users/x/ is fine) and a Cloudflare Access tenant hostname.
+title = "App gitleaks config"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "local-macos-home-path"
+description = "Local macOS user home directory path (/Users/<name>/)"
+regex = '''/Users/[A-Za-z0-9._-]+/'''
+[rules.allowlist]
+regexes = [
+  '''/Users/x/''',
+]
+
+[[rules]]
+id = "cloudflare-access-hostname"
+description = "Cloudflare Access tenant hostname"
+regex = '''(?i)[a-z0-9.-]*\.cloudflareaccess\.com'''
+
+[allowlist]
+description = "Exclude this config file and git-ignored Xcode/SwiftPM build directories"
+paths = [
+  '''^\.gitleaks\.toml$''',
+  '''^build/''',
+  '''^DerivedData/''',
+  '''^\.build/''',
+  '''^\.swiftpm/''',
+  '''\.xcodeproj/''',
+]
