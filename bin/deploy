@@ -1,5 +1,5 @@
 #!/bin/bash
-# The Project's deploy command (Command Center: `bin/cc deploy --project` runs it in the Home on a clean, pushed main).
+# The Project's deploy command (Command Center: `bin/cc deploy --project --dir ~/scm/<app>-ios` runs it there on a clean, pushed main).
 # Uploads a TestFlight build only when app code changed since the newest build in App Store Connect, then waits until
 # the build is VALID and in the internal group. Exits non-zero with the state it saw when that fails or times out.
 # With nothing to upload it checks (and waits for) the newest build the same way, so a re-run can't hide a failed one.
