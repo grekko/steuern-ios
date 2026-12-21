@@ -25,7 +25,7 @@ How to run and check the App on a simulator. Logic in `Packages/SteuernKit` is c
 6. **Logs:** `xcrun simctl spawn "$udid" log show --info --last 5m --predicate 'subsystem == "de.grekko.steuern-ios"'`.
 7. **The stored tab list:** `xcrun simctl spawn "$udid" defaults read de.grekko.steuern-ios` doesn't show it (QA, 2026-12-16). Check it by launching with the stub stopped (row AB-3 (stored)).
 8. **Fresh sign-in:** `curl http://localhost:<port>/__logout` drops every session on the stub.
-9. **iPad:** `bin/simulator create "iPad Pro 13-inch (M5)"`. Set Settings › Multitasking & Gestures › Full Screen Apps first, or the app opens at its remembered window size and taps miss in a windowed app (G-SIM-6). Rotate with `mobile_set_orientation` (`portrait`, `landscape`). Split View and Slide Over need Full Screen Apps and a press-and-hold Dock drag that mobile-mcp can't make (2026-12-21); a window resized by its corner (Windowed Apps) stands in.
+9. **iPad:** `bin/simulator create "iPad Pro 13-inch (M5)"`. Set Settings › Multitasking & Gestures › Full Screen Apps first, or the app opens at its remembered window size and taps miss in a windowed app (G-SIM-6). Rotate with `mobile_set_orientation` (`portrait`, `landscape`). Split View and Slide Over: switch to Windowed Apps (the Simulator's default), shrink the window by its bottom-right corner handle (`mobile_drag_on_screen`; the window controls show only once it is smaller than the screen), then long-press the green window control (`mobile_long_press_on_screen_at_coordinates`, `duration` 1500). Its menu offers Fill & Arrange (the second icon is the half tile) and Enter Slide Over. The window controls and their menu are SpringBoard's, not in the element list: tap them by position. In any window smaller than the screen the app's accessibility frames are offset from where it is drawn (G-SIM-6): `bin/mcp.py tap` by label misses, so tap the app's controls by position too. Rotating drops a tile back to a floating window: tile it again. If the status bar shows "◀ DockFolderViewService" after boot, relaunch the app (a long-press at the top left opens that service's panel).
 
 ## Against a local Steuern
 
@@ -94,17 +94,16 @@ Run against the stub. Spec IDs: `docs/spec/browse.md` and `docs/spec/widget.md`.
 
 ## Last run
 
-2026-12-21, iPad Pro 13-inch (M5), iOS 27.3, `bin/stub-server`, Debug build of this branch. No app fix was needed.
+2026-12-21, iPad Pro 13-inch (M5), iOS 27.3, `bin/stub-server`, Debug build after the iPad layout of ADR 0004 (no app change in this run, the previous commit). All passed.
 
-- **Fällig-Widget on an iPad Home Screen** (the extension offers `.systemSmall` and `.systemMedium` only, `FaelligWidget.swift`). Both passed, under Settings › Multitasking & Gestures › Windowed Apps (the Simulator's default):
-  - The gallery lists „Fällig" with two sizes. Small and medium show the made-up sample („1.234,50 €", „USt-VA 2026/11") before any answer (FW-14).
-  - Both added to the Home Screen with the stub's answer: small „2.150,50 €", „4 offen · 1 ohne Betrag", orange „überfällig"; medium three rows with the date column in place, orange „überfällig" and cyan „–250,00 €" (FW-1 to FW-5).
-- **Not checked: Split View and Slide Over.** Under Full Screen Apps (where iPadOS offers both) they start by dragging a Dock icon to a screen edge, which needs a press-and-hold before the drag. `mobile_drag_on_screen` is a plain swipe (a `duration` argument changed nothing) and `mobile_long_press_on_screen_at_coordinates` can't move, so the Dock stayed put. Under Full Screen Apps the app itself fills the screen as before.
-- **Stand-in: narrow windows** (Windowed Apps, window resized by its corner handle; the size class and width are what Split View and Slide Over would give, the multitasking chrome is not):
-  - About 370 pt wide (Slide Over width): compact layout, bottom tab bar with icons, title and 🔑 on the bar, text wraps, Widget-Zugang sheet fills the window with its first line below the bar. Passed.
-  - About 670 pt wide (half of the screen in landscape or two thirds in portrait): top tab bar, title at the leading edge, Widget-Zugang as a centred panel inside the window. Passed.
-  - Setting for all of this: Windowed Apps. Full Screen Apps was used only to look for the Dock drag.
-- Still open for the Main Operator's own iPad: the real Split View and Slide Over (open the app beside another one and in Slide Over; the first look is the tab bar and the Widget-Zugang sheet).
+- **Fällig-Widget on an iPad Home Screen** (Windowed Apps; the extension offers `.systemSmall` and `.systemMedium`, `FaelligWidget.swift`):
+  - The gallery lists „Fällig" in both sizes with the made-up sample („1.234,50 €", „USt-VA 2026/11") before any answer (FW-14).
+  - Both added with the stub's answer: small „2.150,50 €", „4 offen · 1 ohne Betrag", orange „überfällig"; medium three rows, date column in place, orange „überfällig", cyan „–250,00 €" (FW-1 to FW-5).
+- **Slide Over and Fill & Arrange half tile beside Safari**, Windowed Apps, each in portrait and landscape; in each the tab bar and the Widget-Zugang sheet (🔑):
+  - Slide Over, portrait and landscape (about 375 pt wide): compact layout, tab bar at the bottom with icons, the sheet fills the window below its bar.
+  - Half tile, landscape (about 680 pt): top tab bar, title at the leading edge, the sheet a centred panel inside the window.
+  - Half tile, portrait (about 510 pt): compact layout, tab bar at the bottom, the sheet fills the window below its bar.
+- Full Screen Apps was used only to look for a Dock drag, which mobile-mcp can't make (no press-and-hold).
 
 Earlier runs:
 
