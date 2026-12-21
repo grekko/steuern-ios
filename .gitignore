@@ -10,3 +10,20 @@ tmp/
 *.xcodeproj/
 .build/
 .swiftpm/
+.cc-outbox/
+
+# Signing material, archives, and secrets
+*.p8
+*.p12
+*.cer
+*.pem
+*.key
+*.mobileprovision
+*.keychain
+*.keychain-db
+*.ipa
+*.xcarchive/
+ExportOptions.plist
+.env
+.env.*
+!.env.example
