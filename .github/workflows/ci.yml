@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  gitleaks:
+    name: gitleaks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  steuernkit-tests:
+    name: steuernkit-tests
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check App/Debug Release exclusion
+        run: |
+          stray=$(find App/Debug -type f ! -name 'Debug*.swift' ! -name '.*')
+          [ -z "$stray" ] || { echo "Non-Debug*.swift files in App/Debug: $stray" >&2; exit 1; }
+          grep -qE '^ +EXCLUDED_SOURCE_FILE_NAMES: "Debug\*\.swift"' project.yml
+      - name: Run helper self-tests
+        run: |
+          bin/stub-server --self-test
+          bin/deploy --self-test
+          bin/git-hooks/xcodegen --self-test
+      - name: Run SteuernKit tests
+        working-directory: Packages/SteuernKit
+        run: swift test
+
+  ios-debug-build:
+    name: ios-debug-build
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Cache Swift packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/SourcePackages
+          key: ${{ runner.os }}-spm-${{ hashFiles('project.yml') }}
+          restore-keys: |
+            ${{ runner.os }}-spm-
+      - name: Install XcodeGen
+        run: command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
+      - name: Generate Xcode project
+        run: xcodegen generate --quiet
+      - name: Build unsigned Debug simulator app
+        run: |
+          xcodebuild -quiet -project Steuern.xcodeproj -scheme Steuern -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build -clonedSourcePackagesDirPath build/SourcePackages \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            build
