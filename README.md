@@ -7,7 +7,6 @@ The Main Operator's iPhone and iPad app for Steuern (steuern.grekko.de): the who
 The Blueprint is `rails-companion-ios`.
 
 - **AGENTS.md has a `### Privacy` section.** Steuern holds the Main Operator's real tax figures, and the Brief forbids writing them anywhere, so the rule sits next to the colour rule for every agent to read.
-- **`docs/briefs/` holds the Handoff Brief for Project "Steuern".** It is the server half of the contract. Keeping it in git keeps it reviewable until Steuern has done it.
 - **AGENTS.md's Git section states the merge rule itself.** The Blueprint's template has only a pointer to the workflow that is set outside the repo. This repo's builds are numbered by `git rev-list --count HEAD`, so a squash merge would put `main` behind builds on TestFlight: the rule stays in the file, where every agent reads it.
 - **The app reloads the widget when it goes to the background** (`docs/spec/browse.md`, AB-16). The Blueprint reloads only after a paste. Here a Buchung changed on a native screen shows in the widget soon after, and the widget's own 30-minute refresh would be slower.
 - **Widget code is named after the glossary, not the Blueprint.** `FaelligAPI` (Kit) and `Shared/WidgetZugangStore.swift` do what the Blueprint's `WidgetAPI` and `Shared/WidgetKeychain.swift` do; the Keychain service and account are the Blueprint's. The Widget-Zugang screen opens at `steuern-app://widget-zugang`, not `widget-access`, as the German UI words it.

@@ -197,7 +197,7 @@ struct FaelligAPITests {
         #expect(api.outcome(data: nil, response: response(403)) == .needsZugang)
         #expect(api.outcome(data: nil, response: response(429)) == .keepLast)
         #expect(api.outcome(data: nil, response: response(503)) == .keepLast)
-        #expect(api.outcome(data: data, response: response(200, host: "grekko.cloudflareaccess.com")) == .keepLast)
+        #expect(api.outcome(data: data, response: response(200, host: "example.cloudflareaccess.com")) == .keepLast)
         #expect(api.outcome(data: nil, response: nil) == .keepLast)
         #expect(api.outcome(data: data, response: response(200, host: "steuern.grekko.de:8443")) == .keepLast)
     }
@@ -208,7 +208,7 @@ struct FaelligAPITests {
         for status in [301, 302, 303, 307, 308] {
             #expect(api.outcome(data: nil, response: response(status)) == .needsZugang, "\(status)")
         }
-        #expect(api.outcome(data: nil, response: response(302, host: "grekko.cloudflareaccess.com")) == .keepLast)
+        #expect(api.outcome(data: nil, response: response(302, host: "example.cloudflareaccess.com")) == .keepLast)
     }
 
     /// Item 4: only `application/json` is Steuern's answer. The real fixture with another type must not decode.
@@ -400,9 +400,9 @@ struct LinkPolicyTests {
         #expect(LinkPolicy.destination(of: URL(string: "https://steuern.grekko.de/session/new?return_to=%2F")!, base: base) == .login)
         #expect(LinkPolicy.destination(of: URL(string: "https://www.elster.de/")!, base: base) == .external)
         #expect(LinkPolicy.destination(of: URL(string: "mailto:a@b.de")!, base: base) == .external)
-        #expect(LinkPolicy.destination(of: URL(string: "https://depot.grekko.de/jahre")!, base: base) == .external)
+        #expect(LinkPolicy.destination(of: URL(string: "https://other.example.com/jahre")!, base: base) == .external)
         #expect(LinkPolicy.destination(of: URL(string: "http://steuern.grekko.de/jahre")!, base: base) == .external)
-        #expect(LinkPolicy.destination(of: URL(string: "https://grekko.cloudflareaccess.com/cdn-cgi/access/login")!, base: base) == .external)
+        #expect(LinkPolicy.destination(of: URL(string: "https://example.cloudflareaccess.com/cdn-cgi/access/login")!, base: base) == .external)
         // `isLogin` stops at the path segment
         #expect(LinkPolicy.destination(of: URL(string: "https://steuern.grekko.de/session")!, base: base) == .login)
         #expect(LinkPolicy.destination(of: URL(string: "https://steuern.grekko.de/sessionx")!, base: base) == .app)

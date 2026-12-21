@@ -19,7 +19,7 @@ Kept from the Depot pattern as Steuern already had it: a link to a tab's page sw
 
 ## Deploy order
 
-The app build goes to TestFlight first, then Steuern's change (`docs/briefs/handoff-steuern-nav-main.md`). Until Steuern renders `nav.main` in the app, the app keeps its stored or initial three tabs. After it, an older build still hides the nav, because the native variant does.
+The app build goes to TestFlight first, then Steuern's change (the Handoff to Project Steuern). Until Steuern renders `nav.main` in the app, the app keeps its stored or initial three tabs. After it, an older build still hides the nav, because the native variant does.
 
 ## Rejected
 
