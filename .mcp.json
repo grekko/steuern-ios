@@ -1,1 +1,1 @@
-{"mcpServers": {"mobile-mcp": {"command": "npx", "args": ["-y", "@mobilenext/mobile-mcp@1.0.22"], "env": {"DO_NOT_TRACK": "1", "MOBILECLI_HOME": "${HOME}/.mobilecli-1.0.27"}}}}
+{"mcpServers": {"mobile-mcp": {"command": "npx", "args": ["-y", "@mobilenext/mobile-mcp@1.0.23"], "env": {"DO_NOT_TRACK": "1", "MOBILECLI_HOME": "${HOME}/.mobilecli-1.0.29"}}}}

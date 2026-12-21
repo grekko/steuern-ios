@@ -10,8 +10,8 @@
 # when adding to one. The setting is shared by every worktree, so a worktree on a branch older than bin/git-hooks/
 # runs no hooks, Git LFS's included, until it merges main.
 #
-# Check: bin/git-hooks/xcodegen --self-test (all seven hooks and bin/md-size, in a temp repo with a fake git-lfs and
-# xcodegen that log their calls).
+# Check: bin/git-hooks/xcodegen --self-test (all seven hooks and bin/md-size, in a temp repo with a fake git-lfs,
+# xcodegen and gitleaks that log their calls).
 if [ "$1" = --self-test ]; then
   command -v git >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1 || { echo "self-test skipped: git or python3 missing"; exit 77; }
   unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE
@@ -20,12 +20,14 @@ if [ "$1" = --self-test ]; then
   mkdir "$tmp/fake" "$tmp/repo" "$tmp/repo/bin"
   printf '#!/bin/sh\necho "git-lfs $*" >> "$HOOK_LOG"\n' > "$tmp/fake/git-lfs"
   printf '#!/bin/sh\necho "xcodegen $*" >> "$HOOK_LOG"\n' > "$tmp/fake/xcodegen"
-  chmod +x "$tmp/fake/git-lfs" "$tmp/fake/xcodegen"
+  printf '#!/bin/sh\necho "gitleaks $*" >> "$HOOK_LOG"\nexit "${FAKE_GITLEAKS_RC:-0}"\n' > "$tmp/fake/gitleaks"
+  chmod +x "$tmp/fake/gitleaks" "$tmp/fake/git-lfs" "$tmp/fake/xcodegen"
   PATH="$tmp/fake:$PATH" HOOK_LOG="$tmp/log" && export PATH HOOK_LOG
   cp -R "$hooks" "$tmp/repo/bin/git-hooks" && cp "$hooks/../md-size" "$tmp/repo/bin/"
   cd "$tmp/repo" || exit 1
   git init -q -b main . && git config core.hooksPath bin/git-hooks && git config user.name t &&
     git config user.email t@example.com && git config commit.gpgsign false || exit 1
+  G='gitleaks git --pre-commit --staged --redact --no-banner -v --no-color --log-level warn'
   fail() { echo "self-test FAILED: $1"; cat "$HOOK_LOG" 2>/dev/null; exit 1; }
   logged() { grep -qx "$1" "$HOOK_LOG" 2>/dev/null; }
   step() { : > "$HOOK_LOG"; "$@" >"$tmp/out" 2>&1; }
@@ -44,6 +46,11 @@ if [ "$1" = --self-test ]; then
   logged "git-lfs post-merge 0" || fail "post-merge did not call git lfs"
   step bin/git-hooks/pre-push origin url </dev/null || fail "pre-push"
   logged "git-lfs pre-push origin url" || fail "pre-push did not call git lfs"
+  echo x > leak.txt && git add leak.txt
+  ! step env FAKE_GITLEAKS_RC=1 git commit -q -m leak || fail "a commit was made although gitleaks failed"
+  logged "$G" || fail "pre-commit did not call gitleaks on a failing run"
+  step git commit -q -m clean || fail "a commit was refused although gitleaks passed: $(cat "$tmp/out")"
+  logged "$G" || fail "pre-commit did not call gitleaks"
   python3 -c 'open("big.md","w").write("x"*50001)' && git add big.md
   ! step git commit -q -m big || fail "a 50,001-byte .md was committed"
   grep -q "big.md: 50,001 bytes" "$tmp/out" || fail "pre-commit gave no reason: $(cat "$tmp/out")"
@@ -51,6 +58,12 @@ if [ "$1" = --self-test ]; then
   python3 -c 'open("near.md","w").write("x"*49000)' && git add near.md
   step git commit -q -m near || fail "a 49,000-byte .md was refused: $(cat "$tmp/out")"
   grep -q "warning: near.md" "$tmp/out" || fail "pre-commit did not warn at 49,000 bytes"
+  git checkout -q -b clean && git commit -q --allow-empty -m clean && git checkout -q main && git commit -q --allow-empty -m main2 &&
+    git checkout -q -b clean2 && git commit -q --allow-empty -m clean2 && git checkout -q main && git commit -q --allow-empty -m main3 || fail "setting up the gitleaks merges"
+  step git merge -q --no-edit clean || fail "a clean merge was refused: $(cat "$tmp/out")"
+  logged "$G" || fail "pre-merge-commit did not call gitleaks"
+  ! step env FAKE_GITLEAKS_RC=1 git merge -q --no-edit clean2 || fail "a merge was committed although gitleaks failed"
+  git merge --abort
   git checkout -q -b grow && python3 -c 'open("near.md","a").write("x"*1001)' && git commit -q -am grow --no-verify &&
     git checkout -q main && git commit -q --allow-empty -m other || fail "setting up the merge"
   ! step git merge -q --no-edit grow || fail "a merge that pushes near.md over 50,000 bytes was committed"
