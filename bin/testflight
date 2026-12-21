@@ -188,12 +188,12 @@ EOF
 
   # An App with docs/app-store/push.py: its check runs before anything is built; a failure stops the run.
   mkdir -p "$t/repo/docs/app-store"
-  printf 'import os, sys\nopen(os.environ["FAKE_ASC"] + "/calls", "a").write("push.py %%s\\n" %% " ".join(sys.argv[1:]))\nsys.exit(os.path.exists(os.environ["FAKE_ASC"] + "/push-fails"))\n' > "$t/repo/docs/app-store/push.py"
+  printf 'import os, sys\nopen(os.environ["FAKE_ASC"] + "/calls", "a").write("push.py %%s\\n" %% " ".join(sys.argv[1:]))\nprint("push-check-says-hi"); sys.exit(os.path.exists(os.environ["FAKE_ASC"] + "/push-fails"))\n' > "$t/repo/docs/app-store/push.py"
   tf || true
   check "push.py check runs before the archive" '[ "$(head -1 "$t/calls")" = "push.py check" ] && grep -q "archive$" "$t/calls"'
   : > "$t/push-fails"
   tf && code=0 || code=$?
-  check "a failing push.py check stops before building" '[ $code -eq 1 ] && [ "$(cat "$t/calls")" = "push.py check" ] && grep -q "fix the listing" "$t/out"'
+  check "a failing push.py check stops before building" '[ $code -eq 1 ] && [ "$(cat "$t/calls")" = "push.py check" ] && grep -q "fix the listing" "$t/out" && grep -q "push-check-says-hi" "$t/out"'
   rm -rf "$t/push-fails" "$t/repo/docs"
 
   # A project.yml that cannot give what the build needs is refused with its reason, before any build step runs.
@@ -309,7 +309,7 @@ if [ -n "$(git status --porcelain -- "${paths[@]}")" ]; then
   exit 1
 fi
 # The App Store listing (texts, limits, the App's own checks) must pass before a build goes up with it.
-if [ -f docs/app-store/push.py ] && ! python3 -I docs/app-store/push.py check > /dev/null; then
+if [ -f docs/app-store/push.py ] && ! python3 -I docs/app-store/push.py check; then
   echo "docs/app-store/push.py check failed (its output is above): fix the listing first." >&2
   exit 1
 fi
