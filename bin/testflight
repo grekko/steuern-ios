@@ -12,9 +12,11 @@
 # ~/.appstoreconnect/signing/), else <name in lower case>.keychain-db there, else the only *.keychain-db there.
 # Run it from a clean worktree.
 #   bin/testflight            archive and upload
-#   bin/testflight --export   archive and export the .ipa to build/testflight/ only, no upload
+#   bin/testflight --export   archive and export the .ipa to build/testflight/ only, no upload, no tag; it does not ask
+#                             App Store Connect for the highest build (the number is the commit count): no API key or network needed
 #   bin/testflight --self-test  runs it in a temp repo against fake xcodegen, xcodebuild, security and bin/release-gate
 # XCODEBUILD_JOBS (default 5) is the archive's xcodebuild -jobs.
+# The build number: max(commit count, highest build in App Store Connect + 1), via bin/asc; an upload is tagged testflight/<build>.
 # Between archive and export, bin/release-gate checks the archive (testflight.md step 2): a failure stops the upload.
 set -euo pipefail
 
@@ -64,10 +66,27 @@ EOF
   echo 'struct App {}' > "$t/repo/App/App.swift"
   echo 'struct Widget {}' > "$t/repo/Widget/Widget.swift"
   echo 'struct Tests {}' > "$t/repo/Tests/Tests.swift"
+  # Fake bin/asc: app_id() is P7; a GET lists the builds in $FAKE_ASC/versions (default none) and logs its path;
+  # it fails when $FAKE_ASC/asc-fails exists.
+  cat > "$t/repo/bin/asc" <<'EOF'
+#!/usr/bin/env python3
+import os, sys
+def app_id(request=None):
+    return "P7"
+def call(method, path, body=None):
+    d = os.environ["FAKE_ASC"]
+    if os.path.exists(d + "/asc-fails"):
+        sys.exit("asc: boom")
+    open(d + "/asc-calls", "a").write(path + "\n")
+    versions = open(d + "/versions").read().split() if os.path.exists(d + "/versions") else []
+    return {"data": [{"attributes": {"version": v}} for v in versions]}
+EOF
+  chmod +x "$t/repo/bin/asc"
+  export FAKE_ASC=$t
   # Each fake logs its call; the gate fails when $t/gate-fails exists.
   printf '#!/bin/sh\necho "xcodegen $*" >> "%s/calls"\n' "$t" > "$t/shims/xcodegen"
   # security takes its commands on stdin (the password stays off the command line): its fake logs them as one call.
-  printf '#!/bin/sh\necho "security $* $(cat)" >> "%s/calls"\n' "$t" > "$t/shims/security"
+  printf '#!/bin/sh\nprintf "%%s\\n" "security $* $(cat)" >> "%s/calls"\n' "$t" > "$t/shims/security"
   # The xcodebuild fake also records the first PATH entry of each call (G-XC-14).
   printf '#!/bin/sh\necho "xcodebuild $*" >> "%s/calls"\ncase "$*" in *-exportArchive*) echo "export ${PATH%%%%:*}" >> "%s/paths";; *) echo "archive ${PATH%%%%:*}" >> "%s/paths";; esac\n' "$t" "$t" "$t" > "$t/shims/xcodebuild"
   # The tests run with HOME in $t/home, where a mise shim of ruby refuses to run: this one runs it with the real HOME.
@@ -91,6 +110,8 @@ EOF
   check "build number is the commit count (2)" 'grep -q "CURRENT_PROJECT_VERSION=2 archive" "$t/calls"'
   check "the project and scheme are project.yml's name" 'grep -q -e "-project Fake.xcodeproj -scheme Fake " "$t/calls"'
   check "the name and version are printed" 'grep -q "^Fake 1.2 (2), commit " "$t/out"'
+  check "asked App Store Connect for the app's builds" 'grep -q "^/v1/builds?filter\[app\]=P7&" "$t/asc-calls"'
+  check "the upload is tagged testflight/2" '[ "$(git -C "$t/repo" rev-parse testflight/2)" = "$(git -C "$t/repo" rev-parse HEAD)" ]'
   check "ExportOptions says upload" 'grep -q "<string>upload</string>" "$t/repo/build/testflight/ExportOptions.plist"'
   check "ExportOptions has the team" 'grep -q "<key>teamID</key><string>TEAM123456</string>" "$t/repo/build/testflight/ExportOptions.plist"'
   check "ExportOptions maps both targets' bundle IDs to their profiles, not the target without one" \
@@ -101,15 +122,39 @@ EOF
   check "archive, then the gate on that archive, then export" '[ "$(steps)" = "archive|gate build/testflight/Fake.xcarchive|export|" ]'
   check "the archive runs with -jobs 5, the export without -jobs" 'grep -q "^xcodebuild .*-jobs 5 .* archive$" "$t/calls" && ! grep -q "exportArchive.*-jobs" "$t/calls"'
   check "the export runs with /usr/bin first on PATH (Homebrew's rsync breaks it), the archive keeps PATH" 'grep -qx "archive $t/shims" "$t/paths" && grep -qx "export /usr/bin" "$t/paths"'
+  echo "1 8 3" > "$t/versions"
+  tf || true
+  check "after a squash merge the highest ASC build (8) + 1 beats the commit count" 'grep -q "CURRENT_PROJECT_VERSION=9 archive" "$t/calls" && grep -q "^Fake 1.2 (9), commit " "$t/out"'
+  check "that upload is tagged testflight/9" 'git -C "$t/repo" rev-parse -q --verify testflight/9 > /dev/null'
+  echo "1" > "$t/versions"
+  tf || true
+  check "an ASC build below the commit count changes nothing" 'grep -q "CURRENT_PROJECT_VERSION=2 archive" "$t/calls"'
+  echo "2" > "$t/versions"
+  tf || true
+  check "an ASC build equal to the commit count: one above it" 'grep -q "CURRENT_PROJECT_VERSION=3 archive" "$t/calls"'
+  rm "$t/versions"
   XCODEBUILD_JOBS=3 tf || true
   check "XCODEBUILD_JOBS sets -jobs" 'grep -q "^xcodebuild .*-jobs 3 .* archive$" "$t/calls"'
   check "keychain unlocked with the config's password" 'grep -q "^security -i unlock-keychain -p \"pw\" " "$t/calls"'
+  # security -i parses its line: a password with " and \ reaches it escaped (a"b\c becomes a\"b\\c).
+  sed -i.bak 's/^ASC_KEYCHAIN_PASSWORD=.*/ASC_KEYCHAIN_PASSWORD=a"b\\c/' "$t/home/.appstoreconnect/config"
+  tf || true
+  check "keychain password with \" and \\ is escaped for security -i" 'grep -qF "unlock-keychain -p \"a\\\"b\\\\c\" " "$t/calls"'
+  sed -i.bak 's/^ASC_KEYCHAIN_PASSWORD=.*/ASC_KEYCHAIN_PASSWORD=pw/' "$t/home/.appstoreconnect/config"
   tf --export || true
+  echo 9 > "$t/versions"; rm -f "$t/asc-calls"; git -C "$t/repo" tag -d testflight/2 > /dev/null
+  tf --export || true
+  check "--export makes no App Store Connect call and numbers by the commit count" '[ ! -e "$t/asc-calls" ] && grep -q "CURRENT_PROJECT_VERSION=2 archive" "$t/calls"'
+  check "--export tags nothing" '[ -z "$(git -C "$t/repo" tag -l "testflight/2" "testflight/10")" ]'
+  rm "$t/versions"
   check "--export: ExportOptions says export" 'grep -q "<string>export</string>" "$t/repo/build/testflight/ExportOptions.plist"'
+  echo 30 > "$t/versions"
   : > "$t/gate-fails"
   tf && code=0 || code=$?
   check "a failing gate fails the run" '[ $code -ne 0 ]'
   check "a failing gate stops before export" '[ "$(steps)" = "archive|gate build/testflight/Fake.xcarchive|" ]'
+  check "a failing gate tags nothing" '! git -C "$t/repo" rev-parse -q --verify testflight/31 > /dev/null'
+  rm "$t/versions"
   rm "$t/gate-fails"
   echo 'struct App { let x = 1 }' > "$t/repo/App/App.swift"
   tf && code=0 || code=$?
@@ -127,6 +172,18 @@ EOF
   tf && code=0 || code=$?
   check "a dirty gate list is refused before building" '[ $code -eq 1 ] && [ ! -e "$t/calls" ] && grep -q "commit first" "$t/out"'
   git -C "$t/repo" checkout -q -- bin/release-gate-list.txt
+  # bin/asc failing, missing or older than this script stops the run before any build step, with a message.
+  touch "$t/asc-fails"
+  tf && code=0 || code=$?
+  check "a failing bin/asc stops before the archive" '[ $code -ne 0 ] && ! grep -q "archive$" "$t/calls" 2>/dev/null && grep -q "boom" "$t/out"'
+  rm "$t/asc-fails"
+  mv "$t/repo/bin/asc" "$t/asc.real"
+  tf && code=0 || code=$?
+  check "a missing bin/asc is named, no traceback, before building" '[ $code -ne 0 ] && [ ! -e "$t/calls" ] && grep -q "bin/asc is missing: copy files/bin/asc" "$t/out" && ! grep -q Traceback "$t/out"'
+  printf 'x = 1\n' > "$t/repo/bin/asc"
+  tf && code=0 || code=$?
+  check "an older bin/asc is named, no traceback, before building" '[ $code -ne 0 ] && [ ! -e "$t/calls" ] && grep -q "bin/asc is older than this script: copy files/bin/asc again" "$t/out" && ! grep -q Traceback "$t/out"'
+  mv "$t/asc.real" "$t/repo/bin/asc"
 
   # A project.yml that cannot give what the build needs is refused with its reason, before any build step runs.
   refuses() {  # <name> <sed expression that breaks project.yml> <message the refusal holds>
@@ -171,6 +228,8 @@ EOF
   check "keychain: ASC_KEYCHAIN as a file name under signing/" 'unlocked "$signing/other.keychain-db"'
   ASC_KEYCHAIN="$t/elsewhere.keychain-db" tf || true
   check "keychain: ASC_KEYCHAIN as a full path" 'unlocked "$t/elsewhere.keychain-db"'
+  ASC_KEYCHAIN="$t/q\"b\\c.keychain-db" tf || true
+  check "keychain: a path with \" and \\ is escaped for security -i" 'grep -qF "\"$t/q\\\"b\\\\c.keychain-db\"" "$t/calls"'
   echo 'ASC_KEYCHAIN=other.keychain-db' >> "$t/home/.appstoreconnect/config"
   tf || true
   check "keychain: ASC_KEYCHAIN in the config" 'unlocked "$signing/other.keychain-db"'
@@ -239,9 +298,23 @@ if [ -n "$(git status --porcelain -- "${paths[@]}")" ]; then
   exit 1
 fi
 
-# The build number is the commit count on main: it only grows, and `git rev-list` maps a build back to its commit.
-# An upload of the same commit twice is refused by App Store Connect.
+# The build number is the commit count of HEAD, or one above the highest build App Store Connect has for the app if that
+# is more: a squash merge lowers the count, and a build below the one on the phone never shows as an update. An upload of
+# the same number twice is refused by App Store Connect. An App's bin/deploy can map a build back to its commit with the
+# tag testflight/<build>. --export asks App Store Connect nothing: no API key or network, the number is the commit count.
+asc_max=0
+if [ "$target" = upload ]; then
+  asc_max=$(python3 -I -c '
+import os, runpy, sys
+if not os.path.isfile("bin/asc"): sys.exit("bin/asc is missing: copy files/bin/asc")
+A = runpy.run_path("bin/asc", run_name="asc")  # the App'"'"'s bin/asc, as testflight-wait and testflight-group load it
+call, app_id = A.get("call"), A.get("app_id")
+if not (call and app_id): sys.exit("bin/asc is older than this script: copy files/bin/asc again")
+data = call("GET", "/v1/builds?filter[app]=%s&sort=-uploadedDate&limit=200" % app_id(call))["data"]
+print(max([int(b["attributes"]["version"]) for b in data if b["attributes"]["version"].isdigit()] or [0]))')
+fi
 build=$(git rev-list --count HEAD)
+[ "$build" -gt "$asc_max" ] || build=$((asc_max + 1))
 echo "$app $version ($build), commit $(git rev-parse --short HEAD)"
 
 profile_entries=$(for row in "${profiles[@]}"; do
@@ -294,7 +367,11 @@ else
   keychain=${found[0]}
 fi
 password=$(sed -n 's/^ASC_KEYCHAIN_PASSWORD=//p' "$HOME/.appstoreconnect/config" 2>/dev/null || true)
-if [ -n "$password" ]; then printf 'unlock-keychain -p "%s" "%s"\n' "$password" "$keychain" | security -i; fi
+# security -i parses the line itself: escape \ first, then ", in the password and the path.
+if [ -n "$password" ]; then
+  p=${password//\\/\\\\}; p=${p//\"/\\\"}; k=${keychain//\\/\\\\}; k=${k//\"/\\\"}
+  printf 'unlock-keychain -p "%s" "%s"\n' "$p" "$k" | security -i
+fi
 auth=()
 if [ -n "${ASC_KEY_ID:-}" ]; then
   auth=(-authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8"
@@ -312,6 +389,7 @@ PATH="/usr/bin:$PATH" "$(command -v xcodebuild)" -quiet -exportArchive -archiveP
   -exportOptionsPlist "$out_dir/ExportOptions.plist" -exportPath "$out_dir" -allowProvisioningUpdates ${auth[@]+"${auth[@]}"}
 
 if [ "$target" = upload ]; then
+  git tag -f "testflight/$build" HEAD > /dev/null
   echo "Uploaded $version ($build). It shows in App Store Connect › TestFlight once processing finishes (5–30 minutes)."
 else
   echo "Exported to $out_dir/$app.ipa, not uploaded."
