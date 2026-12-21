@@ -38,7 +38,7 @@ The answer and its rules are in `README.md`, "Contract with Steuern", section 4.
 7. **Refresh:**
    - one request per timeline, the next one asked for after 30 minutes (iOS decides the real interval);
    - a second entry at the next local midnight, so „überfällig" and dates roll over without a request;
-   - the app reloads the timelines when it goes to the background (`browse.md`, AB-16). Kept deliberately, unlike the Blueprint's default: the native screens change what the widget shows (README, "Kept deviations from the Blueprint").
+   - the app reloads the timelines when it goes to the background (`browse.md`, AB-16). Kept deliberately, unlike the Blueprint's default: the native screens change what the widget shows (`docs/blueprint-deviations.md`).
 8. **A tap opens the app on the Übersicht tab** (`widgetURL` `steuern-app://uebersicht`). In the „Widget-Zugang fehlt" state, a tap opens the Widget-Zugang sheet instead (`steuern-app://widget-zugang`).
 
 ## Acceptance criteria
