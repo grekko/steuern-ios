@@ -91,7 +91,7 @@ The answer and its rules are in `README.md`, "Contract with Steuern", section 4.
 
 The values never pass through a chat, a transcript or the repo; a Session never reads them. This is `rails-companion-ios/reference/native-api.md`, "Putting the token on the iPhone", for steuern.
 
-1. Steuern has `widget_api.token` in its credentials, and the Mac has the Keychain item `steuern-widget-api-token` (from the Handoff's Setup). Access bypasses `steuern.grekko.de/api/v1/widget` (the Handoff's Work).
+1. Steuern holds the widget token in its credentials, and the Mac has the Keychain item `steuern-widget-api-token`.
 2. On the Mac, in Terminal.app, copy the token:
 
    ```bash
