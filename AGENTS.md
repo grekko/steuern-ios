@@ -60,6 +60,13 @@ Coding agents write all code here. The glossary and the ADRs are how a human ste
 - Steuern holds the Main Operator's real tax figures. They never go into git, tests, fixtures, `bin/stub-server`, screenshots in the repo, a Handback or a log: fixtures in `docs/spec/payloads/` are made up. Never read the live API to see the data's shape; `~/scm/grekko.steuern/docs/api.md` describes it with made-up figures.
 - The widget's tokens never pass through a chat, a transcript or the repo (`docs/spec/widget.md`).
 
+### Secrets
+
+- Never commit secrets, signing material, credentials or private infrastructure details: no `.p8`, `.p12`, `.cer`, `.pem`, `.key`, `.mobileprovision`, `.keychain*`, App Store Connect key/issuer IDs or keychain passwords, tokens, cookies, passwords, Basic Auth, private hostnames/IPs, Cloudflare Access team domains or absolute `/Users/...` home paths.
+- Keep secrets outside the repo: App Store Connect keys and signing config in `~/.appstoreconnect/` (or `ASC_*` env vars); the widget bearer token in macOS Keychain (`steuern-widget-api-token`) and the shared iOS Keychain; CI secrets in GitHub Actions encrypted secrets; local overrides in git-ignored `.env` files.
+- CI runs gitleaks on every push and PR; never bypass git hooks with `--no-verify`.
+- If a secret slips into git: stop immediately (do not push; if already pushed, assume compromise), rotate or revoke it first (Main Operator), then remove it from git (amend/reset if unpushed, or `git filter-repo` + force-push + GitHub Support cache purge if pushed).
+
 ### Colour
 
 - The Main Operator has a red/green colour deficiency. In any native UI, show gain/loss and good/bad as cyan/orange (or blue/yellow), never green/red, with a sign, word or icon as the second signal, on a high-contrast background.
