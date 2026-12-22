@@ -91,7 +91,7 @@ EOF
   # The xcodebuild fake also records the first PATH entry of each call (G-XC-14).
   printf '#!/bin/sh\necho "xcodebuild $*" >> "%s/calls"\ncase "$*" in *-exportArchive*) echo "export ${PATH%%%%:*}" >> "%s/paths";; *) echo "archive ${PATH%%%%:*}" >> "%s/paths";; esac\n' "$t" "$t" "$t" > "$t/shims/xcodebuild"
   # The tests run with HOME in $t/home, where a mise shim of ruby refuses to run: this one runs it with the real HOME.
-  real_ruby=$(command -v ruby)
+  real_ruby=$(mise which ruby 2>/dev/null || command -v ruby)
   printf '#!/bin/sh\nHOME="%s" exec "%s" "$@"\n' "$HOME" "$real_ruby" > "$t/shims/ruby"
   printf '#!/bin/sh\necho "release-gate $*" >> "%s/calls"\n[ ! -e "%s/gate-fails" ]\n' "$t" "$t" > "$t/repo/bin/release-gate"
   : > "$t/repo/bin/release-gate-list.txt"
