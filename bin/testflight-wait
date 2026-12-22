@@ -1,212 +1,27 @@
 #!/usr/bin/env python3
-"""Waits until App Store Connect has processed an uploaded build; optionally sets its TestFlight notes or attaches
-it to an App Store version.
+# The ios-app-pipeline Blueprint's helper of this file's name (bin/simulator, bin/mcp.py, bin/deploy, bin/asc, bin/make-profiles,
+# bin/testflight, bin/testflight-group, bin/testflight-wait or bin/release-gate), run in place: change it there, never here.
+# Run as a command it hands over to the Blueprint's file; loaded by Python (`runpy.run_path("bin/asc", run_name="asc")`, as
+# bin/deploy and bin/testflight load asc) it runs that file in this namespace, so call() and app_id() are there.
+import os, runpy, sys
 
-    bin/testflight-wait --build <number>                 wait for that build (bin/testflight prints the number)
-    bin/testflight-wait                                  wait for the newest upload (may still be the previous build
-                                                         for a minute after an upload: pass --build)
-    bin/testflight-wait --build <n> --notes <file>       then set the build's "What to Test" (en-US whatsNew) to the
-                                                         file's text and print it back as read from the API
-    bin/testflight-wait --build <n> --attach <version id>   then PATCH it as the build of that appStoreVersion
-    bin/testflight-wait --timeout 60                     minutes before giving up (default 45; processing takes 5-30)
-    bin/testflight-wait --self-test                      runs against a fake bin/asc call; no network
-
-The notes file: a bullet list, one line per user-visible change since the previous build, in plain words; at most
-4000 characters (the API's limit), checked before waiting.
-
-Exits 0 when the build is VALID (and its notes set, with --notes; attached, with --attach), 3 when it is FAILED or
-INVALID, 4 on timeout, 2 on a usage error or a missing, unreadable (not UTF-8), empty or too-long notes file, 1 when
-bin/asc fails, the App cannot be looked up, or the notes read back differ from the file (the build is then not
-attached: run it again).
-Read-only except --notes and --attach. Run it with Bash run_in_background.
-No placeholders: the App's App Store Connect id is looked up once at startup from the bundle ID of project.yml's
-`type: application` target (ASC_APP_ID in the environment overrides it). Loads the App's bin/asc.
-"""
-import argparse, os, runpy, sys, tempfile, time
-
-ASC = runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "asc"), run_name="asc")  # the App's bin/asc
-asc, app_id = ASC.get("call"), ASC.get("app_id")
-if not (asc and app_id):
-    sys.exit("bin/asc is older than this script: copy files/bin/asc again")
-POLL_SECONDS = int(os.environ.get("TESTFLIGHT_POLL_SECONDS", "60"))
-NOTES_LIMIT, NOTES_LOCALE = 4000, "en-US"  # whatsNew's maximum length; the locale TestFlight shows
-
-
-def builds_path(app, build):
-    path = f"/v1/builds?filter[app]={app}&sort=-uploadedDate&limit=1"
-    return path + f"&filter[version]={build}" if build else path
-
-
-def localization(build_id):
-    """The build's en-US betaBuildLocalization, or None."""
-    data = asc("GET", f"/v1/builds/{build_id}/betaBuildLocalizations")["data"]
-    return next((l for l in data if l["attributes"]["locale"] == NOTES_LOCALE), None)
-
-
-def set_notes(build_id, text):
-    existing = localization(build_id)
-    if existing:
-        asc("PATCH", f"/v1/betaBuildLocalizations/{existing['id']}", {"data": {
-            "type": "betaBuildLocalizations", "id": existing["id"], "attributes": {"whatsNew": text}}})
-    else:
-        asc("POST", "/v1/betaBuildLocalizations", {"data": {
-            "type": "betaBuildLocalizations", "attributes": {"locale": NOTES_LOCALE, "whatsNew": text},
-            "relationships": {"build": {"data": {"type": "builds", "id": build_id}}}}})
-    read_back = (localization(build_id) or {}).get("attributes", {}).get("whatsNew")
-    print(f"What to Test ({NOTES_LOCALE}), as read back:\n{read_back}")
-    if read_back != text:
-        print("read back differs from the notes file")
-        return 1
-    return 0
-
-
-def main(argv):
-    ap = argparse.ArgumentParser(description="Wait for an uploaded build to finish processing.")
-    ap.add_argument("--build", help="build number (CFBundleVersion); default: the newest upload")
-    ap.add_argument("--notes", metavar="FILE", help="set the build's What to Test to this file's text once VALID")
-    ap.add_argument("--attach", metavar="VERSION_ID", help="appStoreVersion id to attach the build to once VALID")
-    ap.add_argument("--timeout", type=float, default=45, help="minutes (default 45)")
-    a = ap.parse_args(argv)
-    notes = None
-    if a.notes is not None:
-        if not a.build:  # right after an upload the newest build may still be the previous one: never write there
-            print("--notes needs --build")
-            return 2
-        try:
-            notes = open(a.notes, encoding="utf-8").read().strip()
-        except (OSError, UnicodeDecodeError) as e:
-            print(f"{a.notes}: {getattr(e, 'strerror', None) or e}")
-            return 2
-        if not notes or len(notes) > NOTES_LIMIT:
-            print(f"{a.notes}: {len(notes)} characters; What to Test takes 1 to {NOTES_LIMIT}")
-            return 2
-    app = app_id(asc)  # ASC_APP_ID, else looked up once by project.yml's bundle ID
-    deadline = time.time() + a.timeout * 60
-    while True:
-        data = asc("GET", builds_path(app, a.build))["data"]
-        if data:
-            build = data[0]
-            state = build["attributes"]["processingState"]
-            label = f'build {build["attributes"]["version"]} ({build["id"]})'
-        else:
-            state, label = "not visible yet", f"build {a.build or '(none)'}"
-        if state == "VALID":
-            print(f"{label}: VALID")
-            if notes and set_notes(build["id"], notes):
-                return 1
-            if a.attach:
-                asc("PATCH", f"/v1/appStoreVersions/{a.attach}/relationships/build",
-                    {"data": {"type": "builds", "id": build["id"]}})
-                print(f"attached to appStoreVersion {a.attach}")
-            return 0
-        if state in ("FAILED", "INVALID"):
-            print(f"{label}: {state}")
-            return 3
-        if time.time() >= deadline:
-            print(f"{label}: still {state} after {a.timeout:g} min, giving up")
-            return 4
-        print(f"waiting: {label} {state}", flush=True)
-        time.sleep(POLL_SECONDS)
-
-
-def self_test():
-    global POLL_SECONDS
-    POLL_SECONDS = 0
-    failures = []
-    os.environ["ASC_APP_ID"] = "A1"  # the lookup by bundle ID is bin/asc's, tested there
-
-    def builds(*states):
-        return [{"data": [{"id": "b1", "attributes": {"version": "42", "processingState": s}}]} for s in states]
-
-    def case(name, fx, args=(), code=0, expect=()):
-        got, out, calls = ASC["run_main"](globals(), fx, main, list(args))
-        errs = ["exit %d, expected %d" % (got, code)] if got != code else []
-        errs += ["output lacks %r" % e for e in expect if e not in out]
-        if errs:
-            failures.append("%s: %s\n%s" % (name, "; ".join(errs), out))
-        return calls
-
-    newest, b42 = "GET " + builds_path("A1", None), "GET " + builds_path("A1", "42")
-    case("PROCESSING then VALID", {newest: builds("PROCESSING", "VALID")},
-         expect=["waiting: build 42 (b1) PROCESSING", "build 42 (b1): VALID"])
-    case("INVALID", {b42: builds("INVALID")}, args=["--build", "42"], code=3, expect=["INVALID"])
-    case("not visible yet, then VALID", {b42: [{"data": []}] + builds("VALID")}, args=["--build", "42"],
-         expect=["waiting: build 42 not visible yet", "VALID"])
-    case("timeout", {newest: builds("PROCESSING")}, args=["--timeout", "0"], code=4, expect=["giving up"])
-    patch = "PATCH /v1/appStoreVersions/v9/relationships/build"
-    calls = case("--attach", {b42: builds("PROCESSING", "VALID"), patch: None},
-                 args=["--build", "42", "--attach", "v9"], expect=["attached to appStoreVersion v9"])
-    patches = [c for c in calls if c[0] == "PATCH"]
-    if patches != [["PATCH", patch.split(" ", 1)[1], {"data": {"type": "builds", "id": "b1"}}]]:
-        failures.append("--attach: expected exactly one PATCH of build b1, got %s" % patches)
-    calls = case("no --attach or --notes makes no write", {newest: builds("VALID")})
-    if any(c[0] != "GET" for c in calls):
-        failures.append("no --attach or --notes: unexpected write %s" % calls)
-
-    with tempfile.TemporaryDirectory() as tmp:
-        notes, long_notes = os.path.join(tmp, "notes.txt"), os.path.join(tmp, "long.txt")
-        text = "- Geräte-Registrierung klappt offline"
-        open(notes, "w", encoding="utf-8").write(text + "\n")
-        open(long_notes, "w").write("x" * (NOTES_LIMIT + 1))
-        locs = "GET /v1/builds/b1/betaBuildLocalizations"
-        de = {"id": "l0", "attributes": {"locale": "de-DE", "whatsNew": None}}
-        read_back = {"data": [de, {"id": "l1", "attributes": {"locale": "en-US", "whatsNew": text}}]}
-        post = "POST /v1/betaBuildLocalizations"
-        calls = case("--notes creates", {b42: builds("VALID"), locs: [{"data": [de]}, read_back], post: None},
-                     args=["--build", "42", "--notes", notes], expect=["as read back:\n" + text])
-        writes = [c for c in calls if c[0] != "GET"]
-        if writes != [["POST", "/v1/betaBuildLocalizations", {"data": {
-                "type": "betaBuildLocalizations", "attributes": {"locale": "en-US", "whatsNew": text},
-                "relationships": {"build": {"data": {"type": "builds", "id": "b1"}}}}}]]:
-            failures.append("--notes creates: expected one POST for build b1, got %s" % writes)
-        patch = "PATCH /v1/betaBuildLocalizations/l1"
-        calls = case("--notes patches", {b42: builds("VALID"), locs: read_back, patch: None},
-                     args=["--build", "42", "--notes", notes], expect=["as read back:\n" + text])
-        writes = [c for c in calls if c[0] != "GET"]
-        if writes != [["PATCH", "/v1/betaBuildLocalizations/l1", {"data": {
-                "type": "betaBuildLocalizations", "id": "l1", "attributes": {"whatsNew": text}}}]]:
-            failures.append("--notes patches: expected one PATCH of l1, got %s" % writes)
-        stale = {"data": [{"id": "l1", "attributes": {"locale": "en-US", "whatsNew": "- old"}}]}
-        case("--notes read back differs", {b42: builds("VALID"), locs: stale, patch: None},
-             args=["--build", "42", "--notes", notes], code=1, expect=["- old"])
-        case("--notes read back missing", {b42: builds("VALID"), locs: {"data": [de]}, post: None},
-             args=["--build", "42", "--notes", notes], code=1, expect=["None"])
-        if case("--notes too long", {}, args=["--build", "42", "--notes", long_notes], code=2,
-                expect=["4001 characters", "1 to 4000"]):
-            failures.append("--notes too long: called the API before refusing")
-        if case("--notes without --build", {}, args=["--notes", notes], code=2, expect=["needs --build"]):
-            failures.append("--notes without --build: called the API before refusing")
-        missing = os.path.join(tmp, "missing.txt")
-        if case("--notes file missing", {}, args=["--build", "42", "--notes", missing], code=2,
-                expect=[missing + ": ", "No such file"]):
-            failures.append("--notes file missing: called the API before refusing")
-        if case("--notes ''", {}, args=["--build", "42", "--notes", ""], code=2, expect=["No such file"]):
-            failures.append("--notes '': called the API before refusing")
-        blank, binary = os.path.join(tmp, "blank.txt"), os.path.join(tmp, "binary.txt")
-        open(blank, "w").write(" \n\t\n")
-        open(binary, "wb").write(b"\xff\xfe- not utf-8")
-        if case("--notes empty", {}, args=["--build", "42", "--notes", blank], code=2,
-                expect=["0 characters", "1 to 4000"]):
-            failures.append("--notes empty: called the API before refusing")
-        if case("--notes not UTF-8", {}, args=["--build", "42", "--notes", binary], code=2, expect=[binary + ": "]):
-            failures.append("--notes not UTF-8: called the API before refusing")
-        attach = "PATCH /v1/appStoreVersions/v9/relationships/build"
-        calls = case("--notes and --attach", {b42: builds("VALID"), locs: read_back, patch: None, attach: None},
-                     args=["--build", "42", "--notes", notes, "--attach", "v9"],
-                     expect=["as read back:", "attached to appStoreVersion v9"])
-        if [c[1] for c in calls if c[0] != "GET"] != [patch.split(" ", 1)[1], attach.split(" ", 1)[1]]:
-            failures.append("--notes and --attach: expected the notes PATCH, then the attach PATCH, got %s" % calls)
-        calls = case("--notes mismatch, --attach", {b42: builds("VALID"), locs: stale, patch: None, attach: None},
-                     args=["--build", "42", "--notes", notes, "--attach", "v9"], code=1, expect=["differs"])
-        if any(c[1] == attach.split(" ", 1)[1] for c in calls):
-            failures.append("--notes mismatch, --attach: attached the build anyway")
-
-    if failures:
-        print("\n".join("FAIL " + f for f in failures))
-        return 1
-    print("self-test OK")
-    return 0
-
-
+blueprint = os.environ.get("IOS_APP_PIPELINE") or os.path.expanduser("~/.claude/skills/ios-app-pipeline")
+PY, SH = sys.executable, "/bin/bash"
+HELPERS = {"simulator": ("files/bin/simulator", PY), "mcp.py": ("files/tools/mcp.py", PY), "deploy": ("files/bin/deploy", SH),
+           "asc": ("files/bin/asc", PY), "make-profiles": ("files/bin/make-profiles", PY), "testflight": ("files/bin/testflight", SH),
+           "testflight-group": ("files/bin/testflight-group", PY), "testflight-wait": ("files/bin/testflight-wait", PY),
+           "release-gate": ("files/bin/release-gate", SH)}
+name = os.path.basename(__file__)
+target, interpreter = HELPERS.get(name, (None, None))
+if not target:
+    sys.exit(f"{__file__}: the Blueprint's shim runs only as " + ", ".join("bin/" + n for n in HELPERS) + f", not as {name}.")
+target = os.path.join(blueprint, target)
+if not os.path.isfile(target):
+    sys.exit(f"{sys.argv[0]} runs the ios-app-pipeline Blueprint's {target}, which this machine lacks (no Claude skills here, "
+             f"such as a CI runner): set IOS_APP_PIPELINE to the skill's folder.")
+os.environ.setdefault("PROJECT_YML", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "project.yml"))
 if __name__ == "__main__":
-    sys.exit(self_test() if sys.argv[1:] == ["--self-test"] else main(sys.argv[1:]))
+    os.execv(interpreter, [interpreter, target, *sys.argv[1:]])
+if interpreter != PY:
+    sys.exit(f"{__file__} is a bash script's shim: run it, never load it.")
+globals().update(runpy.run_path(target, run_name=__name__))
