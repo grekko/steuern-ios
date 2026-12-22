@@ -1,2 +1,15 @@
 # Synthetic test JWT for LinkPolicy.jwtExpiry in historical commit b155a53 (deleted in cecfb24).
 b155a53a97d3fdd27be502763ef9e972ac77a662:Packages/SteuernKit/Tests/SteuernKitTests/FaelligWidgetTests.swift:generic-api-key:218
+
+# The 12 matches of cloudflare-access-hostname and local-macos-home-path in history before 2026-12-22; the Main Operator kept the history when the repo went public (2026-12-21).
+4fca493d82c4bd0cce231e0d9dc96d7421332385:docs/spec/browse.md:cloudflare-access-hostname:31
+9b0f3c7b7e637313d72bf71758138582fd2514af:Packages/SteuernKit/Tests/SteuernKitTests/FaelligWidgetTests.swift:cloudflare-access-hostname:200
+9b0f3c7b7e637313d72bf71758138582fd2514af:Packages/SteuernKit/Tests/SteuernKitTests/FaelligWidgetTests.swift:cloudflare-access-hostname:211
+9b0f3c7b7e637313d72bf71758138582fd2514af:Packages/SteuernKit/Tests/SteuernKitTests/FaelligWidgetTests.swift:cloudflare-access-hostname:405
+b155a53a97d3fdd27be502763ef9e972ac77a662:Packages/SteuernKit/Sources/SteuernKit/LinkPolicy.swift:cloudflare-access-hostname:15
+b155a53a97d3fdd27be502763ef9e972ac77a662:Packages/SteuernKit/Tests/SteuernKitTests/FaelligWidgetTests.swift:cloudflare-access-hostname:146
+b155a53a97d3fdd27be502763ef9e972ac77a662:Packages/SteuernKit/Tests/SteuernKitTests/FaelligWidgetTests.swift:cloudflare-access-hostname:199
+b155a53a97d3fdd27be502763ef9e972ac77a662:Packages/SteuernKit/Tests/SteuernKitTests/FaelligWidgetTests.swift:cloudflare-access-hostname:209
+cecfb24b472f8f24fab4acca2c28c1c59ae768cb:Packages/SteuernKit/Tests/SteuernKitTests/FaelligWidgetTests.swift:cloudflare-access-hostname:420
+d5e0a797027997d5927611a96be05b11cd0bb58f:Packages/SteuernKit/Tests/SteuernKitTests/FaelligWidgetTests.swift:cloudflare-access-hostname:201
+d9714a147a070cc9341e14873a141707cd6645ad:AGENTS.md:local-macos-home-path:63
