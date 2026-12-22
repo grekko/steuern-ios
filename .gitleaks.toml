@@ -4,6 +4,8 @@
 # (<tenant>.cloudflareaccess.com; a bare suffix check such as ".cloudflareaccess.com" is fine). An App adds its own
 # allowlist as another [[allowlists]] table below this text, unchanged (catch-up finds the text and keeps it current):
 # gitleaks refuses the old [allowlist] / [rules.allowlist] tables next to [[allowlists]].
+# The [[allowlists]] form needs gitleaks 8.25.0 or later: an older gitleaks (gitleaks-action installs 8.24.3 unless told
+# otherwise) drops it without an error, so the path allowlists do nothing there. bin/secret-scan runs a newer one.
 title = "App gitleaks config"
 
 [extend]
