@@ -86,8 +86,8 @@ Run against the stub. Spec IDs: `docs/spec/browse.md` and `docs/spec/widget.md`.
 | iPad (ADR 0004) | iPad, portrait and landscape: sign in, Jahre › Notiz, then Jahre › 2026 and Widget-Zugang | Tabs at the top, title at the leading edge, a pushed page's back button next to it, the Jahr sheet and Widget-Zugang as centred panels, a sheet's first line below its bar |
 | AB-7 | Finanzamt › „Gebucht" | Same page, „Als gebucht markiert." |
 | AB-8 | „Bearbeiten" › „Löschen" | Native alert „Wirklich löschen?" |
-| AB-9 | Put two made-up CSVs into the simulator's „On My iPhone" (steps below). Jahre › „Tabellen-Import", „Choose File" › „Datei auswählen" › Browse, pick one file per field, „Hochladen" | The document picker opens from each file field and the field shows the file name; the sheet closes and „Import-Ergebnis" shows on the Jahre tab (stub log: `POST /import` 303, `GET /import`). The stub doesn't play the Probelauf |
-| AB-10 | Jahre › „Notiz" › „Andere Seite" (https), then „E-Mail" and „Anrufen" | https: a Safari sheet inside the app (Close, address bar `example.com`). `mailto:` and `tel:`: the simulator has no Mail or Phone app, so nothing opens; the log shows `Failed to open URL mailto:…` (LaunchServices 115), i.e. the app did call `open` |
+| AB-9 | Put two made-up CSVs into the simulator's „On My iPhone" („The Tabellen-Import files (AB-9)"). Jahre › „Tabellen-Import", `tap '{"label": "Choose File", "nth": 1}'` (both fields are called „Choose File"; the second is `"nth": 2`) › „Datei auswählen" › Browse, pick one file per field, „Hochladen" | The document picker opens from each file field and the field shows the file name; the sheet closes and „Import-Ergebnis" shows on the Jahre tab (stub log: `POST /import` 303, `GET /import`). The stub ignores the uploaded files (it redirects whatever is sent) and doesn't play the Probelauf |
+| AB-10 | Jahre › „Notiz" › „Andere Seite" (https), then „E-Mail" and „Anrufen" | https: a Safari sheet inside the app (Close, address bar `example.com`). `mailto:` and `tel:`: the simulator has no Mail or Phone app, so nothing opens; the log shows `Failed to open URL mailto:…` (LaunchServices 115), i.e. the app did call `open`: `xcrun simctl spawn "$udid" log show --info --last 5m --predicate 'process == "Steuern" AND eventMessage CONTAINS "Failed to open URL"'` (Setup step 6's subsystem predicate doesn't show it: it comes from `com.apple.launchservices`) |
 | AB-11 | Open `/kaputt` through a link (or stop the stub) | „Keine Verbindung", „Erneut versuchen" reloads |
 | AB-12 | On the Übersicht, `bin/mcp.py mobile_swipe_on_screen` with direction `down` | The page reloads: one more `GET /` in the stub's log |
 | AB-13 | Any page | No web nav links; „Abmelden" at the bottom |
@@ -102,12 +102,14 @@ Run against the stub. Spec IDs: `docs/spec/browse.md` and `docs/spec/widget.md`.
 
 ## Last run
 
-2026-12-23, iPhone 17, iOS 27.3, `bin/stub-server`, Debug build, no app change. AB-9 and AB-10 passed (the first run of either):
+2026-12-23, iPhone 17, iOS 27.3, `bin/stub-server`, Debug build, no app change. AB-9 and AB-10 (https) passed (the first run of either):
 
 - **AB-9:** the picker opened from both file fields and showed the two made-up CSVs; both fields took their file; „Hochladen" closed the sheet and „Import-Ergebnis" showed on the Jahre tab. The stub only redirects, so the Probelauf itself was not run against a local Steuern.
 - **AB-10:** https opened in a Safari sheet inside the app. `mailto:` and `tel:` are not checkable here: no Mail or Phone app on the simulator, the app's `open` call failed with LaunchServices 115.
 
-Earlier run:
+Not checked on the simulator: `mailto:` and `tel:` of AB-10 (they need an iPhone with Mail and Phone).
+
+Earlier runs:
 
 2026-12-21, iPad Pro 13-inch (M5), iOS 27.3, `bin/stub-server`, Debug build after the iPad layout of ADR 0004 (no app change in this run, the previous commit). All passed.
 
@@ -119,8 +121,6 @@ Earlier run:
   - Half tile, landscape (about 680 pt): top tab bar, title at the leading edge, the sheet a centred panel inside the window.
   - Half tile, portrait (about 510 pt): compact layout, tab bar at the bottom, the sheet fills the window below its bar.
 - Full Screen Apps was used only to look for a Dock drag, which mobile-mcp can't make (no press-and-hold).
-
-Earlier runs:
 
 2026-12-19, iPad Pro 13-inch (M5) and iPhone 17, iOS 27, `bin/stub-server`, after ADR 0004 and the sheet-inset fix. Passed: the iPad row above in portrait and landscape; the Jahr sheet's H1 clear of the sheet's bar on iPad and iPhone (without `contentInsetAdjustmentBehavior = .never`).
 
