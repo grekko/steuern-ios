@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # The ios-app-pipeline Blueprint's helper of this file's name (bin/simulator, bin/mcp.py, bin/deploy, bin/asc, bin/make-profiles,
-# bin/testflight, bin/testflight-group, bin/testflight-wait or bin/release-gate), run in place: change it there, never here.
+# bin/testflight, bin/testflight-group, bin/testflight-wait, bin/release-gate or bin/listing), run in place: change it there, never here.
 # Run as a command it hands over to the Blueprint's file; loaded by Python (`runpy.run_path("bin/asc", run_name="asc")`, as
 # bin/deploy and bin/testflight load asc) it runs that file in this namespace, so call() and app_id() are there.
 import os, runpy, sys
@@ -10,7 +10,7 @@ PY, SH = sys.executable, "/bin/bash"
 HELPERS = {"simulator": ("files/bin/simulator", PY), "mcp.py": ("files/tools/mcp.py", PY), "deploy": ("files/bin/deploy", SH),
            "asc": ("files/bin/asc", PY), "make-profiles": ("files/bin/make-profiles", PY), "testflight": ("files/bin/testflight", SH),
            "testflight-group": ("files/bin/testflight-group", PY), "testflight-wait": ("files/bin/testflight-wait", PY),
-           "release-gate": ("files/bin/release-gate", SH)}
+           "release-gate": ("files/bin/release-gate", SH), "listing": ("files/bin/listing", PY)}
 name = os.path.basename(__file__)
 target, interpreter = HELPERS.get(name, (None, None))
 if not target:
