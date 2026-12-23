@@ -1,7 +1,7 @@
 import Foundation
 
-/// The secret the Fällig-Widget sends (GLOSSARY: Widget-Zugang): Steuern's widget bearer token. The widget's path
-/// bypasses Cloudflare Access (ADR 0002), so no service token goes along. Kept in the shared Keychain
+/// The secret the Fällig-Widget sends (GLOSSARY: Widget-Zugang): Steuern's widget bearer token, alone (ADR 0002;
+/// Cloudflare Access itself is gone since Steuern ADR 0006), so no service token goes along. Kept in the shared Keychain
 /// (`Shared/WidgetZugangStore.swift`).
 public struct WidgetZugang: Equatable, Sendable {
     public let apiToken: String?
