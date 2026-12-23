@@ -80,6 +80,7 @@ Run against the stub. Spec IDs: `docs/spec/browse.md` and `docs/spec/widget.md`.
 | AB-3 (read) | Signed in, open Jahre; `curl 'http://localhost:<port>/__tabs?belege=1'`; pull to refresh | A fourth tab „Belege" (`doc.text`); Jahre still selected on its page |
 | AB-3 (stored) | With Belege read: terminate, stop the stub (TaskStop), launch | Four tabs and „Keine Verbindung": the list came from the store, not a page. Then restart the stub on the build's port (`bin/stub-server <port>`) and sign in again |
 | AB-3 (gone) | Jahre › „Notiz"; `curl 'http://localhost:<port>/__tabs?belege=0'`; tap Übersicht, pull to refresh; tap Jahre | Three tabs; Jahre still shows „Notiz" with its back button |
+| AB-3 (Duo) | `bin/simulator create "iPhone Duo"`, unfolded (side bar); signed in; `curl 'http://localhost:<port>/__tabs?order=/neu,/,/jahre'`; pull to refresh. Screenshot with `xcrun simctl io <udid> screenshot --display=1 --type=png <file>` (mobile-mcp's comes back blank after `mobile_set_orientation`) | Neu, Übersicht, Jahre, each in its own place, Übersicht highlighted; tapping each opens its page. Without `isTabBarHidden` in `update` (iOS 27.3) two icons are drawn on top of each other and the third place is empty. Then `__tabs?belege=0` |
 | AB-4 | Übersicht › „Zum Finanzamt" | Finanzamt tab selected; no page pushed on the Übersicht |
 | AB-6 | Finanzamt › „Neue Buchung" › Speichern | Sheet opens; it closes, Finanzamt shows „Gespeichert." |
 | AB-6 (422) | „Neue Buchung", fill „fehler", Speichern | Sheet stays with „Fehler: bitte prüfen." |
@@ -101,6 +102,11 @@ Run against the stub. Spec IDs: `docs/spec/browse.md` and `docs/spec/widget.md`.
 | FW-2 wide | Stub with `STUB_WIDGET_PAYLOAD` holding six-digit Beträge | The date column stays in place; a wide Betrag shrinks |
 
 ## Last run
+
+2026-12-24, iPhone Duo (unfolded, side bar) and iPhone 17, iOS 27.3, `bin/stub-server`, Debug build, after the `isTabBarHidden` fix in `TabBarController.update`:
+
+- **AB-3 (Duo), three tabs to three** (`__tabs?order=/neu,/,/jahre`, pull to refresh): before the fix two icons were drawn in the first place and the third place stayed empty. After it Neu, Übersicht, Jahre each sit in their own place, Übersicht is highlighted, and tapping Neu opens its page. A launch after the fix shows the bar with Übersicht selected. Four and five tabs were not tried: three already showed it.
+- **AB-3 (read, stored, gone) on the iPhone 17** passed: the ordinary bottom bar still works.
 
 2026-12-23, iPhone 17, iOS 27.3, `bin/stub-server`, Debug build, no app change. AB-9 and AB-10 (https) passed (the first run of either):
 
