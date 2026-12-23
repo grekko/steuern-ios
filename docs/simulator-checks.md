@@ -38,6 +38,12 @@ The real Rails login, for the Done-when of ADR 0005. Made-up user only.
 3. `bin/rails server -p <port>` in the copy. Point the app at it: `STEUERN_BASE_URL=http://localhost:<port>` for the build, `defaults write de.grekko.steuern-ios baseURL http://localhost:<port>` for the app.
 4. End a session by deleting its row (`bin/rails runner 'Session.delete_all'`), then use the app (AB-17).
 
+## The Tabellen-Import files (AB-9)
+
+1. Launch the Files app once (`xcrun simctl launch "$udid" com.apple.DocumentsApp`) so „On My iPhone" exists.
+2. Its folder is the app group whose `MCMMetadataIdentifier` (`plutil -extract MCMMetadataIdentifier raw <group>/.com.apple.mobile_container_manager.metadata.plist`) is `group.com.apple.FileProvider.LocalStorage`, under `~/Library/Developer/CoreSimulator/Devices/$udid/data/Containers/Shared/AppGroup/`. Write two made-up CSVs into its `File Provider Storage` folder.
+3. A „Choose File" tap opens a menu (Fotomediathek, Datei auswählen); the picker starts in Recents, so tap Browse.
+
 ## The Widget-Zugang on the simulator
 
 The stub takes the made-up widget token `stub`. The widget sends only that bearer token (ADR 0002).
@@ -80,6 +86,8 @@ Run against the stub. Spec IDs: `docs/spec/browse.md` and `docs/spec/widget.md`.
 | iPad (ADR 0004) | iPad, portrait and landscape: sign in, Jahre › Notiz, then Jahre › 2026 and Widget-Zugang | Tabs at the top, title at the leading edge, a pushed page's back button next to it, the Jahr sheet and Widget-Zugang as centred panels, a sheet's first line below its bar |
 | AB-7 | Finanzamt › „Gebucht" | Same page, „Als gebucht markiert." |
 | AB-8 | „Bearbeiten" › „Löschen" | Native alert „Wirklich löschen?" |
+| AB-9 | Put two made-up CSVs into the simulator's „On My iPhone" (steps below). Jahre › „Tabellen-Import", „Choose File" › „Datei auswählen" › Browse, pick one file per field, „Hochladen" | The document picker opens from each file field and the field shows the file name; the sheet closes and „Import-Ergebnis" shows on the Jahre tab (stub log: `POST /import` 303, `GET /import`). The stub doesn't play the Probelauf |
+| AB-10 | Jahre › „Notiz" › „Andere Seite" (https), then „E-Mail" and „Anrufen" | https: a Safari sheet inside the app (Close, address bar `example.com`). `mailto:` and `tel:`: the simulator has no Mail or Phone app, so nothing opens; the log shows `Failed to open URL mailto:…` (LaunchServices 115), i.e. the app did call `open` |
 | AB-11 | Open `/kaputt` through a link (or stop the stub) | „Keine Verbindung", „Erneut versuchen" reloads |
 | AB-12 | On the Übersicht, `bin/mcp.py mobile_swipe_on_screen` with direction `down` | The page reloads: one more `GET /` in the stub's log |
 | AB-13 | Any page | No web nav links; „Abmelden" at the bottom |
@@ -93,6 +101,13 @@ Run against the stub. Spec IDs: `docs/spec/browse.md` and `docs/spec/widget.md`.
 | FW-2 wide | Stub with `STUB_WIDGET_PAYLOAD` holding six-digit Beträge | The date column stays in place; a wide Betrag shrinks |
 
 ## Last run
+
+2026-12-23, iPhone 17, iOS 27.3, `bin/stub-server`, Debug build, no app change. AB-9 and AB-10 passed (the first run of either):
+
+- **AB-9:** the picker opened from both file fields and showed the two made-up CSVs; both fields took their file; „Hochladen" closed the sheet and „Import-Ergebnis" showed on the Jahre tab. The stub only redirects, so the Probelauf itself was not run against a local Steuern.
+- **AB-10:** https opened in a Safari sheet inside the app. `mailto:` and `tel:` are not checkable here: no Mail or Phone app on the simulator, the app's `open` call failed with LaunchServices 115.
+
+Earlier run:
 
 2026-12-21, iPad Pro 13-inch (M5), iOS 27.3, `bin/stub-server`, Debug build after the iPad layout of ADR 0004 (no app change in this run, the previous commit). All passed.
 
@@ -142,6 +157,4 @@ Earlier run, 2026-12-14, after the QA fixes. QA ran AB-4, AB-7, FW-2 and FW-5 (m
   - FW-12.
 - **Not checked on the simulator:** the launch-time deletion of the old `cf-access-client-*` Keychain accounts. `simctl` can't read the Keychain, and this run started from a reset one.
 - **Not run on the simulator:**
-  - AB-9: needs CSV files in the simulator's Files app;
-  - AB-10: needs a link to another site;
   - FW-13: a locked iPhone, see the table.
