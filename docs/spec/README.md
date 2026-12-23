@@ -16,8 +16,6 @@ Companion files:
 
 A spec nearing 50 KB (`bin/md-size` warns at 48 KB) splits at its headings into parts flat beside it.
 
-The server side is live; simulator checks still run against `bin/stub-server`, so no real figures are involved.
-
 ## What the app adds to the web UI
 
 1. **The whole web UI in a Hotwire Native shell** (`browse.md`): the top navigation's pages (Übersicht, Jahre, Finanzamt) as native tabs read from the page (ADR 0003); every form as a native sheet; Steuern's own login on a native login screen, kept for good (ADR 0005).
@@ -31,7 +29,7 @@ Left out of v1, each defaulted in `decisions.md`:
 
 ## Contract with Steuern
 
-The server side belongs to Project "Steuern" and is handed over as a Handoff. The app is built and checked against this contract with `bin/stub-server`.
+The server side belongs to Project "Steuern" and is handed over as a Handoff. The app is built and checked against this contract with `bin/stub-server`, so no real figures are involved.
 
 ### 1. Turbo on every page
 

@@ -204,7 +204,7 @@ struct FaelligAPITests {
 
     /// Item 3: the widget's session follows no redirect, so a 3xx from Steuern's own host is a redirect to a login
     /// page (FW-7).
-    @Test func anyRedirectMeansLoginIsMissing() throws {
+    @Test func anyRedirectMeansZugangIsMissing() throws {
         for status in [301, 302, 303, 307, 308] {
             #expect(api.outcome(data: nil, response: response(status)) == .needsZugang, "\(status)")
         }
