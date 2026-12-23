@@ -175,11 +175,11 @@ struct FaelligAPITests {
                         headerFields: ["Content-Type": type])!
     }
 
-    @Test func requestCarriesTheThreeHeaders() throws {
+    @Test func requestCarriesOnlyTheBearerToken() throws {
         let request = try #require(api.request(zugang))
         #expect(request.url?.absoluteString == "https://steuern.grekko.de/api/v1/widget")
         #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer t0ken")
-        // ADR 0002: the widget path bypasses Access, so no service token goes along.
+        // ADR 0002: only the bearer token goes along, no service token.
         #expect(request.value(forHTTPHeaderField: "CF-Access-Client-Id") == nil)
         #expect(request.value(forHTTPHeaderField: "CF-Access-Client-Secret") == nil)
     }
@@ -202,9 +202,9 @@ struct FaelligAPITests {
         #expect(api.outcome(data: data, response: response(200, host: "steuern.grekko.de:8443")) == .keepLast)
     }
 
-    /// Item 3: the widget's session follows no redirect, so a 3xx from Steuern's own host is Access's login: the
-    /// Bypass is gone.
-    @Test func anyRedirectMeansAccessIsMissing() throws {
+    /// Item 3: the widget's session follows no redirect, so a 3xx from Steuern's own host is a redirect to a login
+    /// page (FW-7).
+    @Test func anyRedirectMeansLoginIsMissing() throws {
         for status in [301, 302, 303, 307, 308] {
             #expect(api.outcome(data: nil, response: response(status)) == .needsZugang, "\(status)")
         }

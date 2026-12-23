@@ -16,7 +16,7 @@ Companion files:
 
 A spec nearing 50 KB (`bin/md-size` warns at 48 KB) splits at its headings into parts flat beside it.
 
-Until the server side is live, the app is checked against `bin/stub-server`.
+The server side is live; simulator checks still run against `bin/stub-server`, so no real figures are involved.
 
 ## What the app adds to the web UI
 
