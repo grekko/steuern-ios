@@ -17,6 +17,9 @@ Every figure is made up (AGENTS.md, Privacy).
 - The top navigation `nav.main` (its direct links are the app's tabs, ADR 0003) shows once signed in. The native
   variant, a user agent with `Steuern-App;`, keeps it in the page, hidden; its „Abmelden" moves to the end of main.
   GET /__tabs?belege=1 adds a fourth link, Belege `/belege`, to every page; /__tabs?belege=0 takes it away.
+  GET /__tabs?order=/belege,/,/jahre sets the links exactly, in that order (of /, /jahre, /finanzamt, /belege, /neu,
+  /archiv; titles as the paths say), to move kept tabs: remove one and put a new one in front, in one change.
+  /__tabs?belege=0 (or 1) puts the default back.
   Jahre's „Notiz" (`/jahre/notiz`) is a plain page, pushed onto the Jahre tab; it links https://example.com/, `mailto:`
   and `tel:` (AB-10).
 - Steuern's own login: without the `session_id` cookie every page redirects to `/session/new`; any password but
@@ -43,7 +46,8 @@ TURBO = os.environ.get("TURBO_JS") or next(iter(
     sorted(glob.glob("/opt/homebrew/lib/ruby/gems/*/gems/turbo-rails-*/app/assets/javascripts/turbo.min.js"), reverse=True)
     + sorted(glob.glob(os.path.expanduser(
         "~/.local/share/mise/installs/ruby/*/lib/ruby/gems/*/gems/turbo-rails-*/app/assets/javascripts/turbo.min.js")), reverse=True)), None)
-sessions, flash, kaputt, belege = set(), [], [0], [False]
+sessions, flash, kaputt, belege, order = set(), [], [0], [False], [None]
+TITLES = {"/": "Übersicht", "/jahre": "Jahre", "/finanzamt": "Finanzamt", "/belege": "Belege", "/neu": "Neu", "/archiv": "Archiv"}
 buchungen = [  # made up
     {"id": 7, "label": "USt-VA 2026/10", "faellig": "10.12.2026", "betrag": "410,00 €", "offen": True},
     {"id": 8, "label": "USt-VA 2026/11", "faellig": "10.01.2027", "betrag": "Betrag offen", "offen": True},
@@ -66,8 +70,8 @@ def widget_payload():
 
 
 def page(title, body, native, signed_in, notice=None, errors=None):
-    links = ('<a href="/">Übersicht</a> <a href="/jahre">Jahre</a> <a href="/finanzamt">Finanzamt</a>'
-             + (' <a href="/belege">Belege</a>' if belege[0] else ""))
+    paths = order[0] or ["/", "/jahre", "/finanzamt"] + (["/belege"] if belege[0] else [])
+    links = " ".join(f'<a href="{p}">{TITLES[p]}</a>' for p in paths)
     nav = f'<nav class="main"{" hidden" if native else ""}>{links}</nav>' if signed_in else ""
     abmelden = ('<form method="post" action="/session"><input type="hidden" name="_method" value="delete">'
                 '<button>Abmelden</button></form>')
@@ -147,6 +151,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, open(TURBO, "rb").read(), "text/javascript")
         if url.path == "/__tabs":
             belege[0] = query.get("belege") == ["1"]
+            order[0] = [p for p in query.get("order", [""])[0].split(",") if p in TITLES] or None
             return self.send(204)
         if url.path == "/__logout":
             sessions.clear()
@@ -177,8 +182,8 @@ class Handler(BaseHTTPRequestHandler):
                              + "".join(f"<li>{b['label']} · fällig {b['faellig']} · {b['betrag']}</li>"
                                        for b in buchungen if b["offen"])
                              + '</ul><p><a href="/finanzamt">Zum Finanzamt</a></p>')
-        if url.path == "/belege":
-            return self.html("Belege", '<p>Keine Belege.</p><p><a href="/jahre">Zu den Jahren</a></p>')
+        if url.path in ("/belege", "/neu", "/archiv"):
+            return self.html(TITLES[url.path], f'<p>Keine {TITLES[url.path]}.</p><p><a href="/jahre">Zu den Jahren</a></p>')
         if url.path == "/jahre":
             return self.html("Jahre", '<p><a href="/jahre/new">Neues Jahr</a></p><table><tr>'
                                       '<th><a href="/jahre/2026/edit">2026</a></th><th><a href="/jahre/2025/edit">2025</a></th></tr>'
@@ -309,6 +314,13 @@ if SELF_TEST:
         status, headers, _ = call("/api/v1/widget", headers={"Authorization": "Bearer stub"})
         check(status == 200 and headers["Content-Type"] == "text/html", "widget answering HTML")
         del os.environ["STUB_WIDGET"]
+        status, _, _ = call("/__tabs?order=/neu,/,/jahre,/bogus", headers=cookie)
+        _, _, body = call("/", headers=cookie)
+        check(status == 204 and 'hidden><a href="/neu">Neu</a> <a href="/">Übersicht</a> <a href="/jahre">Jahre</a></nav>'.encode() in body, "tab order")
+        check(call("/neu", headers=cookie)[0] == 200, "new tab page")
+        call("/__tabs?belege=0", headers=cookie)
+        _, _, body = call("/", headers=cookie)
+        check(b'<a href="/finanzamt">Finanzamt</a></nav>' in body and b"Neu" not in body, "tabs back to default")
     print("ok  bin/stub-server self-test")
     sys.exit(0)
 
