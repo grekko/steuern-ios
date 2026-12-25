@@ -16,6 +16,9 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     private var window: UIWindow?
     private var tabBar: TabBarController?
     private var submitting: Visitable?
+    /// The tab whose form is being sent, and then the one whose form is done until its next page has rendered (AB-18).
+    private weak var submittingNavigator: Navigator?
+    private weak var submittedNavigator: Navigator?
     /// Starts the other tabs one at a time once a page has rendered signed in (AB-3); new with every tab bar.
     private var preloader = TabPreloader()
     private var pathConfigurationReloaded = false
@@ -108,6 +111,14 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
         // Only a page of the current tab bar (a tab's or its sheet's): a late render from a tab bar the login screen
         // replaced, or from a closed sheet, must not bring the login screen up over a signed-in app.
         guard let tabBar, tabBar.tab(holding: page) != nil else { return }
+        // Going back after a form loads the page behind anew (AB-18). Turbo drops its snapshots at the submit, but
+        // Hotwire stores the page left behind once more when the form's result is pushed over it (its `VisitOptions`
+        // lose Turbo's `shouldCacheSnapshot: false`). So mark them stale only now, after that: a mark set when the
+        // form is done is used up by the push itself.
+        if let submittedNavigator, page.navigationController === submittedNavigator.rootViewController {
+            submittedNavigator.session.markSnapshotCacheAsStale()
+            self.submittedNavigator = nil
+        }
         switch AppConfig.landing(of: landed) {
         case .login: showLogin(); return
         case .other: return
@@ -209,13 +220,15 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
 
     /// Turbo's progress bar is the browser's; in the app a submit shows a native spinner (AB-7).
     func formSubmissionDidStart(to url: URL) {
-        submitting = tabBar.flatMap { $0.navigator($0.current) }?.activeNavigationController.topViewController as? Visitable
+        submittingNavigator = tabBar.flatMap { $0.navigator($0.current) }
+        submitting = submittingNavigator?.activeNavigationController.topViewController as? Visitable
         submitting?.showVisitableActivityIndicator()
     }
 
     func formSubmissionDidFinish(at url: URL) {
         submitting?.hideVisitableActivityIndicator()
         submitting = nil
+        submittedNavigator = submittingNavigator
     }
 
     func visitableDidFailRequest(_ visitable: Visitable, error: HotwireNativeError, retryHandler: RetryBlock?) {
