@@ -35,7 +35,7 @@ The server side belongs to Project "Steuern" and is handed over as a Handoff. Th
 
 - Hotwire Native reports `pageLoadFailed` on a page without `window.Turbo` (G-HNAV-1), so Turbo Drive loads in `<head>` with `data-turbo-track: reload`.
 - Every non-GET form ends in a redirect (303 after a DELETE), or in a 422 render on error, never a 200 render.
-  - Submitting `/import` redirects to a result page rather than rendering 200.
+  - Submitting `/import` redirects to a result page (`/import/ergebnis/:id`) rather than rendering 200.
 - Delete actions confirm through `data-turbo-confirm`, which the app shows as a native alert.
 - Every page has a short `<title>`. In the native variant the title has no " · Steuern" suffix, because the native bar shows it.
 
@@ -61,14 +61,15 @@ The server side belongs to Project "Steuern" and is handed over as a Handoff. Th
 
 Later rules win. The last rule keeps Steuern's login (`/session/new`) out of a sheet (`decisions.md`, correction 1).
 
-The modal rule covers every form: Neues Jahr, Jahr bearbeiten, Neue Buchung, Buchung bearbeiten, Vorauszahlungsbescheid and Tabellen-Import.
+The modal rule covers every form: Neues Jahr, Jahr bearbeiten, Neue Buchung, Neue Buchung from a payment (`/finanzamt/sync/:zahlung/new`), Buchung bearbeiten, Vorauszahlungsbescheid and Tabellen-Import.
 
 - **A form that saves closes its sheet and refreshes the page behind it.** Creating, updating or deleting a Jahr, creating, updating or deleting a Buchung, and saving a Vorauszahlungsbescheid set `flash[:notice]` and answer with `refresh_or_redirect_to` (redirecting native requests to `/refresh_historical_location` so Hotwire Native closes the sheet and reloads the page behind with the notice; browsers keep their normal redirect).
 - A 422 render on a validation error stays in the sheet.
-- Three actions keep a plain redirect:
+- These actions keep a plain redirect:
   - signing in (`/session`): the login isn't a sheet (the `^/session` rule);
-  - submitting the import (`/import`): its redirect goes to the Import-Ergebnis page, which Hotwire Native pushes onto the Jahre tab after closing the sheet (AB-9);
-  - marking a Buchung as booked (`…/gebucht`): it posts from the list, not from a sheet (AB-7).
+  - submitting the import (`/import`): its redirect goes to the result page `/import/ergebnis/:id`, which Hotwire Native pushes onto the tab the sheet was opened from, Jahre or Finanzamt, after closing the sheet (AB-9);
+  - marking a Buchung as booked (`…/gebucht`, with the date `gebucht_am`): it posts from a list, not from a sheet, and goes back to the page it came from, Finanzamt or the Übersicht, with a notice or an alert (AB-7);
+  - „Sync" (`POST /finanzamt/sync`) and „Übernehmen" (`POST /finanzamt/sync/annehmen`): both go to the Sync page `/finanzamt/sync`, or to `/finanzamt` with an alert when Money fails (AB-18).
 
 ### 4. `GET /api/v1/widget`: the Fällig-Widget's data
 

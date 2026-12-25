@@ -41,6 +41,8 @@ Specification approved by the Main Operator on 2026-12-13 as written, with its d
 3. **Forms in a sheet answer with `refresh_or_redirect_to`** (2026-12-13, contract section 3). On the simulator, a saved form's sheet closed and its page reloaded, but „Gespeichert." was missing. The sheet's web view had fetched the redirect target, which used up the flash. `browse.md` AB-6 asks for the notice. turbo-rails' `refresh_or_redirect_to` sends the app to `/refresh_historical_location`, whose action never reads the flash, so the page behind shows the notice. This is the `rails-hotwire-native` Blueprint's default for sheets. The spec's earlier line „they should need no change" was wrong.
 4. **The small widget gives the first Buchung's date its own line** (2026-12-13, FW-1, FW-3). On the simulator, the single line „USt-VA 2029/11 · überfällig" was cut to „… · übe…". „überfällig" is the second signal next to the orange (AGENTS.md, Colour), so it may never be cut. The small widget had room for a fifth line, so the label may still be cut and the date line never is.
 
+5. **A form's redirect to a tab's own page keeps its message** (2026-12-25, AB-4, AB-18). When Money failed during „Übernehmen", the redirect from the pushed Sync page to `/finanzamt` switched to the tab's page by loading it again (correction 2), and the redirect had already used up the alert. The app now shows the page the redirect fetched. A link still reloads the tab's page.
+
 The Main Operator approved the Implementation with corrections 1–4 on 2026-12-14.
 
 The Main Operator approved the new string `widgetzugang.keychain` as written on 2026-12-14 („Nicht gespeichert, der Schlüsselbund hat abgelehnt. Bitte noch einmal einsetzen."); it is in `approved-copy-2026-12-13.md`.
