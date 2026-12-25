@@ -137,7 +137,7 @@ FORMS = {  # path: (title, action, fields, delete path, back)
     "/finanzamt/new": ("Neue Buchung", "/finanzamt", ["zeitraum", "betrag"], None, "/finanzamt"),
     "/finanzamt/vorauszahlungsbescheid/new": ("Vorauszahlungsbescheid", "/finanzamt/vorauszahlungsbescheid",
                                               ["year", "q1"], None, "/finanzamt"),
-    "/finanzamt/sync/1/new": ("Neue Buchung", "/finanzamt", ["zeitraum", "betrag"], None, "/finanzamt"),
+    "/finanzamt/sync/1/new": ("Neue Buchung", "/finanzamt", ["zeitraum", "betrag"], None, "/finanzamt/sync"),
     **{f"/finanzamt/{b['id']}/edit": (f"{b['label']}", f"/finanzamt/{b['id']}", ["betrag"], f"/finanzamt/{b['id']}",
                                       "/finanzamt") for b in buchungen},
 }
@@ -388,7 +388,9 @@ def self_test():
             call("/__money?down=0")
         status, _, body = call("/api/v1/tax_transactions")
         check(status == 200 and len(json.loads(body)["transactions"]) == len(zahlungen()), "Money's payments")
-        check(call("/finanzamt/sync/1/new", headers=cookie)[0] == 200, "Neue Buchung from a payment")
+        status, _, body = call("/finanzamt/sync/1/new", headers=cookie)
+        check(status == 200 and b'<a href="/finanzamt/sync">Zur\xc3\xbcck</a>' in body, "Neue Buchung from a payment: Zurück leads to Sync")
+        check(b'<a href="/finanzamt">Zur\xc3\xbcck</a>' in call("/finanzamt/new", headers=cookie)[2], "Neue Buchung: Zurück leads to Finanzamt")
         for data, heading in ((b'name="probelauf"', b"nichts gespeichert"), (b"", b"<h1>Tabellen-Import")):
             status, headers, _ = call("/import", "POST", data, cookie)
             check(status == 303 and heading in call(headers["Location"], headers=cookie)[2], "import result")
