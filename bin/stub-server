@@ -112,11 +112,12 @@ def page(title, body, native, signed_in, notice=None, errors=None):
             f'<body>{top}<main>{flash_html}{error_html}<h1>{title}</h1>{body}{bottom}</main></body></html>').encode()
 
 
-def form(action, fields, delete_path=None, back="/"):
+def form(action, fields, delete_path=None, back="/", von=""):
     inputs = "".join(f'<p><label>{f}<br><input name="{f}" style="font-size:17px"></label></p>' for f in fields)
     delete = (f'<form method="post" action="{delete_path}" data-turbo-confirm="Wirklich löschen?">'
               '<input type="hidden" name="_method" value="delete"><button>Löschen</button></form>') if delete_path else ""
-    return (f'<form method="post" action="{action}">{inputs}<p><label>fehler (füllen für 422)<br><input name="fehler"></label></p>'
+    von_field = '<input type="hidden" name="von" value="sync">' if von == "sync" else ""  # Steuern: kept through a 422
+    return (f'<form method="post" action="{action}">{von_field}{inputs}<p><label>fehler (füllen für 422)<br><input name="fehler"></label></p>'
             f'<button>Speichern</button></form>{delete}<p><a href="{back}">Zurück</a></p>')
 
 
@@ -137,7 +138,7 @@ FORMS = {  # path: (title, action, fields, delete path, back)
     "/finanzamt/new": ("Neue Buchung", "/finanzamt", ["zeitraum", "betrag"], None, "/finanzamt"),
     "/finanzamt/vorauszahlungsbescheid/new": ("Vorauszahlungsbescheid", "/finanzamt/vorauszahlungsbescheid",
                                               ["year", "q1"], None, "/finanzamt"),
-    "/finanzamt/sync/1/new": ("Neue Buchung", "/finanzamt", ["zeitraum", "betrag"], None, "/finanzamt"),
+    "/finanzamt/sync/1/new": ("Neue Buchung", "/finanzamt", ["zeitraum", "betrag"], None, "/finanzamt/sync"),
     **{f"/finanzamt/{b['id']}/edit": (f"{b['label']}", f"/finanzamt/{b['id']}", ["betrag"], f"/finanzamt/{b['id']}",
                                       "/finanzamt") for b in buchungen},
 }
@@ -240,7 +241,7 @@ class Handler(stub_base.Handler):
                                      '<p><a href="/finanzamt">Zum Finanzamt</a></p>')
         if url.path in FORMS:
             title, action, fields, delete, back = FORMS[url.path]
-            return self.html(title, form(action, fields, delete, back))
+            return self.html(title, form(action, fields, delete, back, "sync" if url.path.startswith("/finanzamt/sync/") else ""))
         if url.path == "/import/new":
             return self.html("Tabellen-Import", '<form method="post" action="/import" enctype="multipart/form-data">'
                                                 '<p><input type="file" name="einkommensteuer"></p>'
@@ -314,7 +315,9 @@ class Handler(stub_base.Handler):
             flash.append(("Gelöscht.", False))
             return self.redirect("/refresh_historical_location" if self.native else back)
         if fields.get("fehler"):
-            return self.html(title, form(action, names, delete, back), 422, "Fehler: bitte prüfen.")
+            von = fields.get("von", "")
+            return self.html(title, form(action, names, delete, "/finanzamt/sync" if von == "sync" else back, von),
+                             422, "Fehler: bitte prüfen.")
         flash.append(("Gespeichert.", False))
         return self.redirect("/refresh_historical_location" if self.native else back)
 
@@ -362,6 +365,10 @@ def self_test():
         check(status == 200 and all(l.encode() in body for l in ('href="https://', 'href="mailto:', 'href="tel:')), "outside links")
         status, _, body = call("/finanzamt", "POST", b"fehler=x", cookie)
         check(status == 422, "422 form")
+        for data, zurueck in ((b"fehler=x&von=sync", b"/finanzamt/sync"), (b"fehler=x", b"/finanzamt")):
+            status, _, body = call("/finanzamt", "POST", data, cookie)
+            check(status == 422 and b'<a href="' + zurueck + b'">Zur\xc3\xbcck</a>' in body, f"422 Zurück for {data}")
+            check((b'name="von"' in body) == (b"von" in data), f"422 keeps von for {data}")
         status, headers, _ = call("/finanzamt", "POST", b"betrag=1", cookie)
         check(status == 303 and headers["Location"] == "/refresh_historical_location", "form saves (native)")
         status, headers, _ = call("/finanzamt", "POST", b"betrag=1", {**cookie, "User-Agent": "Safari"})
@@ -388,7 +395,9 @@ def self_test():
             call("/__money?down=0")
         status, _, body = call("/api/v1/tax_transactions")
         check(status == 200 and len(json.loads(body)["transactions"]) == len(zahlungen()), "Money's payments")
-        check(call("/finanzamt/sync/1/new", headers=cookie)[0] == 200, "Neue Buchung from a payment")
+        status, _, body = call("/finanzamt/sync/1/new", headers=cookie)
+        check(status == 200 and b'<a href="/finanzamt/sync">Zur\xc3\xbcck</a>' in body, "Neue Buchung from a payment: Zurück leads to Sync")
+        check(b'<a href="/finanzamt">Zur\xc3\xbcck</a>' in call("/finanzamt/new", headers=cookie)[2], "Neue Buchung: Zurück leads to Finanzamt")
         for data, heading in ((b'name="probelauf"', b"nichts gespeichert"), (b"", b"<h1>Tabellen-Import")):
             status, headers, _ = call("/import", "POST", data, cookie)
             check(status == 303 and heading in call(headers["Location"], headers=cookie)[2], "import result")
