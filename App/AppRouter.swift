@@ -107,13 +107,21 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     func pageRendered(_ page: UIViewController, landed: URL) {
         // Only a page of the current tab bar (a tab's or its sheet's): a late render from a tab bar the login screen
         // replaced, or from a closed sheet, must not bring the login screen up over a signed-in app.
-        guard let tabBar, tabBar.tab(holding: page) != nil else { return }
+        guard let tabBar, let tab = tabBar.tab(holding: page) else { return }
+        // Going back after a form loads the page behind anew (AB-18). Turbo drops its snapshots at the submit, but
+        // Hotwire stores the page left behind once more when the form's result is pushed over it (its `VisitOptions`
+        // lose Turbo's `shouldCacheSnapshot: false`). So mark them stale only now, after that: a mark set when the
+        // form is done is used up by the push itself.
+        if let page = page as? PageViewController, page.isFormResult {
+            page.isFormResult = false  // once: a later render of the page (back, pull to refresh) follows no form
+            tabBar.navigator(tab)?.session.markSnapshotCacheAsStale()
+        }
         switch AppConfig.landing(of: landed) {
         case .login: showLogin(); return
         case .other: return
         case .signedIn: break
         }
-        preloader.rendered(path: tabBar.tab(holding: page)?.path)
+        preloader.rendered(path: tab.path)
         if !pathConfigurationReloaded {
             pathConfigurationReloaded = true
             SceneDelegate.loadPathConfiguration()
@@ -197,7 +205,9 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
         if proposal.presentation == .refresh || proposal.presentation == .clearAll {
             (navigator.rootViewController.topViewController as? Visitable)?.visitableView.updateScreenshot()
         }
-        return .acceptCustom(PageViewController(url: url))
+        let page = PageViewController(url: url)
+        page.isFormResult = proposal.options.response != nil
+        return .acceptCustom(page)
     }
 
     /// The page `navigator` shows when it is the only one, with nothing presented over it; else nil.

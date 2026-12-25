@@ -5,6 +5,8 @@ import WebKit
 /// Every Steuern page. Keeps the bar's title on the page's `<title>`, which Hotwire reads once at the render, when
 /// WebKit may not have it yet (G-HUI-1); fits itself to the stack it lands in (`AppRouter.fit`).
 final class PageViewController: HotwireWebViewController {
+    /// Shows the page a form's redirect fetched, until it has rendered (`AppRouter.pageRendered`, AB-18).
+    var isFormResult = false
     private var titleObservation: NSKeyValueObservation?
 
     override init(url: URL) {
