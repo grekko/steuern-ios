@@ -52,5 +52,5 @@ Native tabs replace the web's top navigation, one per link of it, read from the 
 - **AB-17** Given the app in use, when a page lands on `/session/new` (the session ended, or a cold boot without it), then the Anmeldung replaces the tab bar once and covers every tab; the page counts as no sign-in, so nothing preloads and a held widget tap doesn't open. After the sign-in every tab starts fresh and the rest preload as at launch (ADR 0005).
 - **AB-18** Given Finanzamt, when they tap „Sync", then the Sync page is pushed with a back button and shows its notice.
   - „Übernehmen" stays on the Sync page with its notice, without a second copy of the page: one back leads to Finanzamt.
-  - „Neue Buchung" and „Bearbeiten" there open as sheets (AB-6); saving refreshes the Sync page with the notice.
+  - „Neue Buchung" and „Bearbeiten" there open as sheets (AB-6); saving refreshes the Sync page with the notice. „Zurück" in „Neue Buchung" links to `/finanzamt`, so it closes the sheet and shows Finanzamt (AB-4).
   - Money fails during „Sync" or „Übernehmen": Finanzamt shows with Steuern's alert.

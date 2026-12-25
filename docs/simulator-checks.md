@@ -93,9 +93,9 @@ Run against the stub, and the rows marked Rails also against a local Steuern. Sp
 | AB-6 (422) | „Neue Buchung", fill „fehler", Speichern | Sheet stays with „Fehler: bitte prüfen." |
 | iPad (ADR 0004) | iPad, portrait and landscape: sign in, Jahre › Notiz, then Jahre › 2026 and Widget-Zugang | Tabs at the top, title at the leading edge, a pushed page's back button next to it, the Jahr sheet and Widget-Zugang as centred panels, a sheet's first line below its bar. In a window (Windowed Apps): Slide Over (about 375 pt wide) and the half tile in portrait (about 510 pt) are compact, with the tab bar at the bottom and the sheet filling the window; the half tile in landscape (about 680 pt) keeps the top tab bar and the centred sheet. mobile-mcp can't drag from the Dock |
 | AB-7 (Rails) | „Gebucht" on Finanzamt and on the Übersicht (both have the form): once with today's date, once after picking another date (tap the date, a day, „Fertig") | The iOS date picker opens; same page, same tab, „Als gebucht markiert (<date>)." |
-| AB-7 (refused) | Rails: load Finanzamt, set the Buchung's `gebucht_am` with `sqlite3`, tap its „Gebucht". The picker can't send an empty date („Zurücksetzen" goes back to today) | Same page with the alert „Schon gebucht am <date>." |
+| AB-7 (refused) | Rails: load Finanzamt, set the Buchung's `gebucht_am` with `sqlite3`, tap its „Gebucht". A refused date: in the copy set `Buchung::FRUEHESTES_GEBUCHT_AM` to the 10th of this month and pick the 5th, once as is and once with the form's `min` hard-coded to `2000-01-01`. The picker offers days before `min`; it can't send an empty date („Zurücksetzen" goes back to today) | Gebucht already: same page with the alert „Schon gebucht am <date>.". Before `min`: WebKit's bubble at the field (in the app's language, English on this simulator) and no request; without the form's `min`: same page with „Gebucht am: bitte ein gültiges Datum angeben." |
 | AB-18 (Rails) | Finanzamt › „Sync"; „Übernehmen"; back. „Sync" with Money down | Sync is pushed with a back button and its notice; „Übernehmen" stays there with its own; one back leads to Finanzamt. With Money down: Finanzamt with the alert |
-| AB-18 (sheet, Rails) | Sync › „Neue Buchung": Zeitraum „xx" (stub: fill „fehler"), Speichern; then a valid one | The sheet stays with the error; then it closes and Sync shows „Buchung angelegt." (stub: „Gespeichert."). Rails: „Bearbeiten" under „Gerade eingetragen" works the same way |
+| AB-18 (sheet, Rails) | Sync › „Neue Buchung": Zeitraum „xx" (stub: fill „fehler"), Speichern; then a valid one | The sheet stays with the error; then it closes and Sync shows „Buchung angelegt." (stub: „Gespeichert."). Rails: „Bearbeiten" under „Gerade eingetragen" works the same way. „Zurück" in „Neue Buchung" closes the sheet and leaves Sync for Finanzamt: Steuern links it to `/finanzamt` (AB-4) |
 | AB-8 | „Bearbeiten" › „Löschen" | Native alert „Wirklich löschen?" |
 | AB-9 (Rails) | „The Tabellen-Import files" above. Jahre › „Tabellen-Import", one file per field, tick „Probelauf" (it starts unticked), „Hochladen"; then „Noch einmal" without it; then from Finanzamt's „Tabellen-Import". Also „Hochladen" with no file | Each field shows its file's name; the sheet closes and the result is pushed onto the tab the sheet was opened from: „Probelauf: nichts gespeichert", then „Tabellen-Import" with „Angelegt: …". No file: the sheet stays with „Bitte mindestens eine CSV-Datei auswählen.". The stub ignores the files' content |
 | AB-10 | Jahre › „Notiz" › „Andere Seite" (https), then „E-Mail" and „Anrufen" | https: a Safari sheet inside the app (Close, address bar `example.com`). `mailto:` and `tel:`: the simulator has no Mail or Phone app, so nothing opens; the log shows `Failed to open URL mailto:…` (LaunchServices 115), i.e. the app did call `open`: `xcrun simctl spawn "$udid" log show --info --last 5m --predicate 'process == "Steuern" AND eventMessage CONTAINS "Failed to open URL"'` (Setup step 6's `bin/simulator log` doesn't show it: it comes from `com.apple.launchservices`) |
@@ -121,16 +121,16 @@ One line per check: replace it when you run the check again, git keeps the older
 |---|---|
 | AB-1, AB-17 | 2026-12-25, iPhone 17, Rails: fresh simulator, wrong password, sign-in, session deleted on the server |
 | AB-2 | 2026-12-25, iPhone 17, Rails |
-| AB-3 (read, stored, gone) | 2026-12-25, iPhone 17, stub |
+| AB-3 (read, stored, gone) | 2026-12-25, iPhone 17, stub. A page scrolled to its end stayed in place when the tabs changed (last line at y=731 before and after; Jahre made 1,500 pt taller in a throwaway copy of the stub) |
 | AB-3 (Duo) | 2026-12-25, iPhone Duo, stub: folded; unfolded sideways, and upright by QA. Four and five tabs unfolded: QA, 2026-12-24. The same tab changes on an iPad Pro 13-inch, both orientations: 2026-12-25 |
 | AB-4 | 2026-12-25, iPhone 17, Rails: „Zum Finanzamt", and „Jahre" and „Finanzamt" on the import result |
 | AB-4 (message) | 2026-12-25: failed on the iPhone 17 against Rails (Finanzamt loaded twice, no alert); passed after the fix (`decisions.md`, correction 5) on the iPhone 17 and, in landscape, the iPad Pro 13-inch against Rails, and on the iPad against the stub |
 | AB-6, AB-6 (422) | 2026-12-14, iPhone 17, stub; on Sync's sheet see AB-18 (sheet) |
 | iPad (ADR 0004) | 2026-12-19, iPad Pro 13-inch, stub, both orientations; Slide Over and half tile: 2026-12-21 |
 | AB-7 | 2026-12-25, Rails: iPhone 17 (Übersicht and Finanzamt), iPad Pro 13-inch in portrait (Finanzamt) |
-| AB-7 (refused) | 2026-12-25, iPhone 17, Rails |
+| AB-7 (refused) | 2026-12-25, iPhone 17, Rails: all three |
 | AB-8 | 2026-12-14, iPhone 17, stub |
-| AB-9 | 2026-12-25, iPhone 17, Rails: with and without Probelauf, from Jahre and from Finanzamt, and with no file |
+| AB-9 | 2026-12-25, iPhone 17, Rails: with and without Probelauf, from Jahre; from Finanzamt with the Einkommensteuer file only; and with no file |
 | AB-10 | 2026-12-23, iPhone 17, stub: https. `mailto:` and `tel:` still need an iPhone with Mail and Phone |
 | AB-11, AB-13 | 2026-12-14, iPhone 17, stub |
 | AB-12 | 2026-12-25, iPad Pro 13-inch, stub, both orientations; iPhone 17: 2026-12-25, Rails |
