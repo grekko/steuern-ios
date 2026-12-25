@@ -9,22 +9,23 @@ How to run and check the App on a simulator. Logic in `Packages/SteuernKit` is c
    - `bin/simulator down` once you are done.
 2. **Stub server:** `bin/stub-server`, started with `run_in_background` and stopped with TaskStop.
    - It plays steuern.grekko.de with Turbo and Steuern's own login (any password but „falsch").
-   - Give it no port. It binds a free one and prints it on its first line (`Stub Steuern on http://localhost:<port> …`).
-   - Its docstring lists every page and switch.
+   - Give it no port. It binds a free one and prints it on its first line (`Stub Steuern on http://127.0.0.1:<port> …`).
+   - Its docstring lists every page and switch; `--help` prints it.
+   - A sign-in survives a restart of the stub (`tmp/stub-tokens`); only `/__logout` ends it. A taken port gives „port <n> is taken".
 3. **Build and install:**
    ```sh
    xcodebuild -quiet -project Steuern.xcodeproj -scheme Steuern -configuration Debug \
      -destination "id=$udid" -derivedDataPath build -clonedSourcePackagesDirPath build/SourcePackages \
      -IDEPackageSupportDisableManifestSandbox=YES 'OTHER_SWIFT_FLAGS=$(inherited) -disable-sandbox' \
-     STEUERN_BASE_URL=http://localhost:<port> build
+     STEUERN_BASE_URL=http://127.0.0.1:<port> build
    xcrun simctl install "$udid" build/Build/Products/Debug-iphonesimulator/Steuern.app
    ```
    - `STEUERN_BASE_URL` points the Fällig-Widget at the stub.
-4. **Point the app at the stub:** `xcrun simctl spawn "$udid" defaults write de.grekko.steuern-ios baseURL http://localhost:<port>`, then `xcrun simctl launch "$udid" de.grekko.steuern-ios`.
+4. **Point the app at the stub:** `xcrun simctl spawn "$udid" defaults write de.grekko.steuern-ios baseURL http://127.0.0.1:<port>`, then `xcrun simctl launch "$udid" de.grekko.steuern-ios`.
 5. **Taps:** `MCP_DEVICE=$udid python3 bin/mcp.py tap '{"label": "Jahre"}'`. Name elements this way, never by position.
 6. **Logs:** `bin/simulator log "$udid"`; add `--start "<YYYY-MM-DD HH:MM:SS>"` for the lines of one step (without a range it also shows earlier launches).
 7. **The stored tab list:** `xcrun simctl spawn "$udid" defaults read de.grekko.steuern-ios` doesn't show it (QA, 2026-12-16). Check it by launching with the stub stopped (row AB-3 (stored)).
-8. **Fresh sign-in:** `curl http://localhost:<port>/__logout` drops every session on the stub.
+8. **Fresh sign-in:** `curl http://127.0.0.1:<port>/__logout` drops every session on the stub.
 9. **iPad:** `bin/simulator create "iPad Pro 13-inch (M5)"`. Set Settings › Multitasking & Gestures › Full Screen Apps first, or the app opens at its remembered window size and taps miss in a windowed app (G-SIM-6). Rotate with `mobile_set_orientation` (`portrait`, `landscape`). Split View and Slide Over: switch to Windowed Apps (the Simulator's default), shrink the window by its bottom-right corner handle (`mobile_drag_on_screen`; the window controls show only once it is smaller than the screen), then long-press the green window control (`mobile_long_press_on_screen_at_coordinates`, `duration` 1500). Its menu offers Fill & Arrange (the second icon is the half tile) and Enter Slide Over. The window controls and their menu are SpringBoard's, not in the element list: tap them by position. In any window smaller than the screen the app's accessibility frames are offset from where it is drawn (G-SIM-6): `bin/mcp.py tap` by label misses, so tap the app's controls by position too. Rotating drops a tile back to a floating window: tile it again. If the status bar shows "◀ DockFolderViewService" after boot, relaunch the app (a long-press at the top left opens that service's panel).
 
 ## Against a local Steuern
@@ -73,14 +74,14 @@ Run against the stub. Spec IDs: `docs/spec/browse.md` and `docs/spec/widget.md`.
 
 | Check | Steps | Expect |
 |---|---|---|
-| AB-1 | Fresh install, launch | The login screen alone (no tab bar), Steuern's login page; Anmelden; the tab bar with the Übersicht, no `/session/new` in any tab (stub log), the other tabs preloaded signed in |
+| AB-1 | `curl http://127.0.0.1:<port>/__logout`, then a fresh install, launch (QA saw the App still signed in after an uninstall and a new install on a simulator that had signed in before; the cause is unknown) | The login screen alone (no tab bar), Steuern's login page; Anmelden; the tab bar with the Übersicht, no `/session/new` in any tab (stub log), the other tabs preloaded signed in |
 | AB-2 | Terminate, launch | Übersicht, no login |
-| AB-17 | Signed in: `curl http://localhost:<port>/__logout`, then pull to refresh (or switch tabs and reload) | The login screen replaces the tab bar once; the stub's log shows no `/session/new` request from a tab after it. Wrong password („falsch") stays on the login page. Sign in: every tab starts fresh and signed in |
+| AB-17 | Signed in: `curl http://127.0.0.1:<port>/__logout`, then pull to refresh (or switch tabs and reload) | The login screen replaces the tab bar once; the stub's log shows no `/session/new` request from a tab after it. Wrong password („falsch") stays on the login page. Sign in: every tab starts fresh and signed in |
 | AB-3 | Tap Jahre, Finanzamt, Übersicht | Three tabs, each keeps its page |
-| AB-3 (read) | Signed in, open Jahre; `curl 'http://localhost:<port>/__tabs?belege=1'`; pull to refresh | A fourth tab „Belege" (`doc.text`); Jahre still selected on its page |
-| AB-3 (stored) | With Belege read: terminate, stop the stub (TaskStop), launch | Four tabs and „Keine Verbindung": the list came from the store, not a page. Then restart the stub on the build's port (`bin/stub-server <port>`) and sign in again |
-| AB-3 (gone) | Jahre › „Notiz"; `curl 'http://localhost:<port>/__tabs?belege=0'`; tap Übersicht, pull to refresh; tap Jahre | Three tabs; Jahre still shows „Notiz" with its back button |
-| AB-3 (Duo) | `bin/simulator create "iPhone Duo"`; it starts folded (outer display, 466x678 points, side bar too). Unfold: `python3 bin/mcp.py mobile_fold_device '{"posture":"open"}'` (inner display 669x951 points). Signed in; `curl 'http://localhost:<port>/__tabs?order=/neu,/,/jahre'`; pull to refresh. Screenshot: `xcrun simctl io <udid> screenshot --display=1 --type=png <file>` folded, `--display=3` unfolded (each is black in the other state; mobile-mcp's comes back blank after `mobile_set_orientation`). Unfolded, `bin/mcp.py tap` by name refuses the side bar's tabs: tap them at the positions `mobile_list_elements_on_screen` lists | Neu, Übersicht, Jahre, each in its own place, Übersicht highlighted; tapping each opens its page. `mobile_list_elements_on_screen` alone shows the bug: without the fix (iOS 27.3, no `isTabBarHidden` in `update`) two of the three tabs have the same `at=` position, and two icons are drawn on top of each other with the third place empty. Then `__tabs?belege=0` |
+| AB-3 (read) | Signed in, open Jahre; `curl 'http://127.0.0.1:<port>/__tabs?belege=1'`; pull to refresh | A fourth tab „Belege" (`doc.text`); Jahre still selected on its page |
+| AB-3 (stored) | With Belege read: terminate, stop the stub (TaskStop), launch | Four tabs and „Keine Verbindung": the list came from the store, not a page. Then restart the stub on the build's port (`bin/stub-server <port>`): „Erneut versuchen" opens the Übersicht, still signed in (the stub keeps its sign-ins) |
+| AB-3 (gone) | Jahre › „Notiz"; `curl 'http://127.0.0.1:<port>/__tabs?belege=0'`; tap Übersicht, pull to refresh; tap Jahre | Three tabs; Jahre still shows „Notiz" with its back button |
+| AB-3 (Duo) | `bin/simulator create "iPhone Duo"`; it starts folded (outer display, 466x678 points, side bar too). Unfold: `python3 bin/mcp.py mobile_fold_device '{"posture":"open"}'` (inner display 669x951 points held upright; it opens held sideways, drawn 951x669. While it is open `mobile_set_orientation`'s names are swapped: `'{"orientation":"landscape"}'` holds it upright, `portrait` sideways). Signed in; `curl 'http://127.0.0.1:<port>/__tabs?order=/neu,/,/jahre'`; pull to refresh. Screenshot: `xcrun simctl io <udid> screenshot --display=1 --type=png <file>` folded, `--display=3` unfolded (each is black in the other state; mobile-mcp's comes back blank after `mobile_set_orientation`). Unfolded, tap each tab by name: `python3 bin/mcp.py tap '{"label": "Jahre"}'` | Neu, Übersicht, Jahre, each in its own place, Übersicht highlighted; tapping each opens its page. `mobile_list_elements_on_screen` alone shows the bug: without the fix (iOS 27.3, no `isTabBarHidden` in `update`) two of the three tabs have the same `at=` position, and two icons are drawn on top of each other with the third place empty. Also `__tabs?order=/archiv,/neu,/jahre` (one tab gone, a new one in front): every tab in its own place, the new one selected. On an iPhone only a side bar is hidden during the change, so a page scrolled to its end stays where it is. Then `__tabs?belege=0` |
 | AB-4 | Übersicht › „Zum Finanzamt" | Finanzamt tab selected; no page pushed on the Übersicht |
 | AB-6 | Finanzamt › „Neue Buchung" › Speichern | Sheet opens; it closes, Finanzamt shows „Gespeichert." |
 | AB-6 (422) | „Neue Buchung", fill „fehler", Speichern | Sheet stays with „Fehler: bitte prüfen." |
@@ -102,6 +103,19 @@ Run against the stub. Spec IDs: `docs/spec/browse.md` and `docs/spec/widget.md`.
 | FW-2 wide | Stub with `STUB_WIDGET_PAYLOAD` holding six-digit Beträge | The date column stays in place; a wide Betrag shrinks |
 
 ## Last run
+
+2026-12-25, iPhone 17 and iPhone Duo, iOS 27.3, Debug build on `bin/stub-server` (the Blueprint's `stub_base.py`), Hotwire Native iOS 1.3.2, with the main-frame check in `TabsMessages` and the side-bar-only `isTabBarHidden`:
+
+- **iPhone 17, scrolled page** (Jahre made 1,500 pt taller by a throwaway copy of the stub, not committed; it refreshed the page by a Turbo morph when the stub's tabs changed, so the scroll position was kept; a swipe to the end, then `__tabs?belege=1`): before the fix the last line moved from y=731 to y=780 (49 pt down, „Abmelden" under the tab bar at y=791); after it, it stayed at y=731.
+- **iPhone 17, AB-3 (read, stored, gone) passed** against the new stub. With the main-frame check in, „Belege" still arrived from the page (read). Stored: four tabs and „Keine Verbindung"; after the stub restarted on the same port „Erneut versuchen" opened the Übersicht still signed in. Gone: Jahre kept „Notiz" and its back button.
+- **Sign-in:** a restart of the stub on the same port kept the App signed in. After `/__logout` the login screen showed, and again after another restart; one sign-in then opened the Übersicht (stub log: one `POST /session`).
+- **iPhone Duo, AB-3 (Duo), folded:** `__tabs?order=/neu,/,/jahre` (Neu, Übersicht, Jahre) and `__tabs?order=/archiv,/neu,/jahre` (Übersicht removed, Archiv in front, selected): every tab at its own `at=` position.
+- **iPhone Duo unfolded, held sideways (951x669):** the same two changes passed; tapping Neu, Jahre and Übersicht by name (`bin/mcp.py tap`) opened each.
+- **iPad Pro 13-inch (M5), Full Screen Apps, portrait and landscape** (`mobile_set_orientation`, normal names on an iPad): the branch no longer hides the bar there during a tab change (main did). The stub's tab bar changes were triggered by a page load (a link tap), because a pull to refresh did not reach the stub on the iPad. A removal with a new tab in front (portrait: Finanzamt out, Neu in front, the first tab selected since the selected one was gone; landscape: Neu out, Archiv in front, Jahre kept its selection and its „Notiz" page) and a reorder of three (portrait Jahre, Neu, Übersicht; landscape Übersicht, Archiv, Jahre): every tab in its own place, and tapping each by name opened its page.
+- **iPhone Duo unfolded, held upright (669x951), QA's run of 2026-12-25** (not mine; I had not found `landscape` holds it upright): open upright, both tab changes and a reorder put every tab in its own place, a tap by name opened all three tabs, and a page scrolled to its end stayed put.
+- **Not run:** the Rails check.
+
+Earlier run:
 
 2026-12-24, iPhone Duo (folded, outer display, side bar) and iPhone 17, iOS 27.3, `bin/stub-server`, Debug build, after the `isTabBarHidden` fix in `TabBarController.update`:
 

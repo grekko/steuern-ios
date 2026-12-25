@@ -4,9 +4,10 @@ Every figure is made up (AGENTS.md, Privacy).
 
     bin/stub-server [port]          # no port (or 0): a free one, printed on the first line
     bin/stub-server --self-test     # starts one on a free port, checks the logins, pages and the widget, prints ok
-    xcrun simctl spawn <udid> defaults write de.grekko.steuern-ios baseURL http://localhost:<port>
+    bin/stub-server --help          # this text
+    xcrun simctl spawn <udid> defaults write de.grekko.steuern-ios baseURL http://127.0.0.1:<port>
 
-- http://localhost:<port> plays Steuern with Turbo Drive, as the Handoff contract has it (docs/spec/README.md,
+- http://127.0.0.1:<port> plays Steuern with Turbo Drive, as the Handoff contract has it (docs/spec/README.md,
   "Contract with Steuern"): Übersicht `/` („Zum Finanzamt"), Jahre `/jahre` (each Jahr links its form, „Neues Jahr",
   „Tabellen-Import"), Finanzamt `/finanzamt` („Gebucht" on an offene Buchung, „Bearbeiten", „Neue Buchung",
   „Vorauszahlungsbescheid"). Every form (`…/new`, `…/edit`) saves with a flash notice and a 303 back to its list, or,
@@ -30,23 +31,20 @@ Every figure is made up (AGENTS.md, Privacy).
   2030-01-15 is today and `generated_at` is now: the first Buchung is overdue, the others due in the coming weeks.
   STUB_WIDGET=down answers 503, to see the widget's „nicht aktualisiert".
   STUB_WIDGET=redirect answers 302 to the login page: the widget shows „Widget-Zugang fehlt" (FW-7). STUB_WIDGET=html answers 200 with text/html, which counts as no answer (FW-12).
-- GET /__logout drops every session.
+- GET /__logout drops every session; without it they outlive a restart (tmp/stub-tokens).
 
-Every request is logged. Turbo comes from the turbo-rails gem on this Mac (TURBO_JS overrides). Standard library only.
+Every request is logged. Turbo comes from the turbo-rails gem on this Mac (TURBO_JS overrides). Standard library only;
+bin/stub_base.py, the part every App's stub shares, is a copy from the ios-app-pipeline blueprint.
 """
-import datetime, glob, html, json, os, secrets, sys, threading, time, urllib.request
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import datetime, html, json, os, secrets, sys, threading, urllib.error, urllib.request
 from urllib.parse import parse_qs, quote, urlparse
+sys.dont_write_bytecode = True  # before the import: no bin/__pycache__
+import stub_base
+from stub_base import ROOT, TURBO, sessions
 
-SELF_TEST = sys.argv[1:] == ["--self-test"]
-PORT = 0 if SELF_TEST or len(sys.argv) < 2 else int(sys.argv[1])
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PORT = 0
 WIDGET_PAYLOAD = os.environ.get("STUB_WIDGET_PAYLOAD", os.path.join(ROOT, "docs/spec/payloads/widget.json"))
-TURBO = os.environ.get("TURBO_JS") or next(iter(
-    sorted(glob.glob("/opt/homebrew/lib/ruby/gems/*/gems/turbo-rails-*/app/assets/javascripts/turbo.min.js"), reverse=True)
-    + sorted(glob.glob(os.path.expanduser(
-        "~/.local/share/mise/installs/ruby/*/lib/ruby/gems/*/gems/turbo-rails-*/app/assets/javascripts/turbo.min.js")), reverse=True)), None)
-sessions, flash, kaputt, belege, order = set(), [], [0], [False], [None]
+flash, kaputt, belege, order = [], [0], [False], [None]
 TITLES = {"/": "Übersicht", "/jahre": "Jahre", "/finanzamt": "Finanzamt", "/belege": "Belege", "/neu": "Neu", "/archiv": "Archiv"}
 buchungen = [  # made up
     {"id": 7, "label": "USt-VA 2026/10", "faellig": "10.12.2026", "betrag": "410,00 €", "offen": True},
@@ -108,27 +106,8 @@ FORMS = {  # path: (title, action, fields, delete path, back)
 }
 
 
-class Handler(BaseHTTPRequestHandler):
+class Handler(stub_base.Handler):
     protocol_version = "HTTP/1.1"
-
-    def log_message(self, fmt, *args):
-        print(f"{self.headers.get('Host', '')} {fmt % args}", flush=True)
-
-    def send(self, status, body=b"", kind="text/html; charset=utf-8", headers=()):
-        self.send_response(status)
-        self.send_header("Content-Type", kind)
-        self.send_header("Content-Length", str(len(body)))
-        for k, v in headers:
-            self.send_header(k, v)
-        self.end_headers()
-        self.wfile.write(body)
-
-    def redirect(self, location, status=303, headers=()):
-        self.send(status, headers=[("Location", location), *headers])
-
-    @property
-    def cookies(self):
-        return dict(c.strip().split("=", 1) for c in self.headers.get("Cookie", "").split(";") if "=" in c)
 
     @property
     def native(self):
@@ -137,7 +116,7 @@ class Handler(BaseHTTPRequestHandler):
     def signed_in(self):
         if self.cookies.get("session_id") in sessions:
             return True
-        self.redirect(f"/session/new?return_to={quote(self.path)}", 302)
+        self.redirect(f"/session/new?return_to={quote(self.path)}", status=302)
         return False
 
     def html(self, title, body, status=200, errors=None):
@@ -162,7 +141,7 @@ class Handler(BaseHTTPRequestHandler):
             if os.environ.get("STUB_WIDGET") == "down":
                 return self.send(503, b"down", "text/plain")
             if os.environ.get("STUB_WIDGET") == "redirect":
-                return self.redirect("/session/new", 302)
+                return self.redirect("/session/new", status=302)
             if os.environ.get("STUB_WIDGET") == "html":
                 return self.send(200, widget_payload(), "text/html")
             return self.send(200, widget_payload(), "application/json")
@@ -258,11 +237,16 @@ class Handler(BaseHTTPRequestHandler):
         return self.redirect("/refresh_historical_location" if self.native else back)
 
 
-server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
-PORT = server.server_address[1]
+def serve(port):
+    global PORT
+    server = stub_base.serve(port, Handler)
+    PORT = server.server_address[1]
+    return server
 
-if SELF_TEST:
+
+def self_test():
     import io, contextlib
+    server = serve(0)
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
     class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -271,7 +255,7 @@ if SELF_TEST:
     opener = urllib.request.build_opener(NoRedirect)
 
     def call(path, method="GET", data=None, headers=None):
-        request = urllib.request.Request(f"http://localhost:{PORT}{path}", data=data, method=method, headers=headers or {})
+        request = urllib.request.Request(f"http://127.0.0.1:{PORT}{path}", data=data, method=method, headers=headers or {})
         try:
             with contextlib.redirect_stdout(io.StringIO()):
                 response = opener.open(request)
@@ -322,7 +306,7 @@ if SELF_TEST:
         _, _, body = call("/", headers=cookie)
         check(b'<a href="/finanzamt">Finanzamt</a></nav>' in body and b"Neu" not in body, "tabs back to default")
     print("ok  bin/stub-server self-test")
-    sys.exit(0)
 
-print(f"Stub Steuern on http://localhost:{PORT}, Turbo: {TURBO}", flush=True)
-server.serve_forever()
+
+if __name__ == "__main__":
+    stub_base.main(__doc__, serve, lambda: f"Stub Steuern on http://127.0.0.1:{PORT}, Turbo: {TURBO}", self_test)

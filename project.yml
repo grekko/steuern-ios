@@ -7,7 +7,7 @@ options:
 packages:
   HotwireNative:
     url: https://github.com/hotwired/hotwire-native-ios
-    exactVersion: 1.3.1
+    exactVersion: 1.3.2
   SteuernKit:
     path: Packages/SteuernKit
 settings:
@@ -117,7 +117,7 @@ targets:
         PRODUCT_NAME: FaelligWidget
         TARGETED_DEVICE_FAMILY: "1,2"
         SKIP_INSTALL: YES
-        # Override for the simulator: xcodebuild … STEUERN_BASE_URL=http://localhost:<port>.
+        # Override for the simulator: xcodebuild … STEUERN_BASE_URL=http://127.0.0.1:<port>.
         STEUERN_BASE_URL: https://steuern.grekko.de
       configs:
         Debug:
