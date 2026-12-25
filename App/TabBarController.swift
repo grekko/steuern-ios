@@ -156,6 +156,7 @@ enum TabsScript {
 /// The page script's message, handed to the router.
 final class TabsMessages: NSObject, WKScriptMessageHandler {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame else { return }  // iOS delivers an embedded frame's messages too
         MainActor.assumeIsolated { AppRouter.shared.tabsArrived(message.body) }
     }
 }

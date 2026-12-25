@@ -7,7 +7,7 @@ options:
 packages:
   HotwireNative:
     url: https://github.com/hotwired/hotwire-native-ios
-    exactVersion: 1.3.1
+    exactVersion: 1.3.2
   SteuernKit:
     path: Packages/SteuernKit
 settings:
