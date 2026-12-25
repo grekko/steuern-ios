@@ -10,7 +10,8 @@ How to run and check the App on a simulator. Logic in `Packages/SteuernKit` is c
 2. **Stub server:** `bin/stub-server`, started with `run_in_background` and stopped with TaskStop.
    - It plays steuern.grekko.de with Turbo and Steuern's own login (any password but „falsch").
    - Give it no port. It binds a free one and prints it on its first line (`Stub Steuern on http://127.0.0.1:<port> …`).
-   - Its docstring lists every page and switch.
+   - Its docstring lists every page and switch; `--help` prints it.
+   - A sign-in survives a restart of the stub (`tmp/stub-tokens`); only `/__logout` ends it. A taken port gives „port <n> is taken".
 3. **Build and install:**
    ```sh
    xcodebuild -quiet -project Steuern.xcodeproj -scheme Steuern -configuration Debug \
@@ -78,9 +79,9 @@ Run against the stub. Spec IDs: `docs/spec/browse.md` and `docs/spec/widget.md`.
 | AB-17 | Signed in: `curl http://127.0.0.1:<port>/__logout`, then pull to refresh (or switch tabs and reload) | The login screen replaces the tab bar once; the stub's log shows no `/session/new` request from a tab after it. Wrong password („falsch") stays on the login page. Sign in: every tab starts fresh and signed in |
 | AB-3 | Tap Jahre, Finanzamt, Übersicht | Three tabs, each keeps its page |
 | AB-3 (read) | Signed in, open Jahre; `curl 'http://127.0.0.1:<port>/__tabs?belege=1'`; pull to refresh | A fourth tab „Belege" (`doc.text`); Jahre still selected on its page |
-| AB-3 (stored) | With Belege read: terminate, stop the stub (TaskStop), launch | Four tabs and „Keine Verbindung": the list came from the store, not a page. Then restart the stub on the build's port (`bin/stub-server <port>`) and sign in again |
+| AB-3 (stored) | With Belege read: terminate, stop the stub (TaskStop), launch | Four tabs and „Keine Verbindung": the list came from the store, not a page. Then restart the stub on the build's port (`bin/stub-server <port>`): „Erneut versuchen" opens the Übersicht, still signed in (the stub keeps its sign-ins) |
 | AB-3 (gone) | Jahre › „Notiz"; `curl 'http://127.0.0.1:<port>/__tabs?belege=0'`; tap Übersicht, pull to refresh; tap Jahre | Three tabs; Jahre still shows „Notiz" with its back button |
-| AB-3 (Duo) | `bin/simulator create "iPhone Duo"`; it starts folded (outer display, 466x678 points, side bar too). Unfold: `python3 bin/mcp.py mobile_fold_device '{"posture":"open"}'` (inner display 669x951 points). Signed in; `curl 'http://127.0.0.1:<port>/__tabs?order=/neu,/,/jahre'`; pull to refresh. Screenshot: `xcrun simctl io <udid> screenshot --display=1 --type=png <file>` folded, `--display=3` unfolded (each is black in the other state; mobile-mcp's comes back blank after `mobile_set_orientation`). Unfolded, `bin/mcp.py tap` by name refuses the side bar's tabs: tap them at the positions `mobile_list_elements_on_screen` lists | Neu, Übersicht, Jahre, each in its own place, Übersicht highlighted; tapping each opens its page. `mobile_list_elements_on_screen` alone shows the bug: without the fix (iOS 27.3, no `isTabBarHidden` in `update`) two of the three tabs have the same `at=` position, and two icons are drawn on top of each other with the third place empty. Then `__tabs?belege=0` |
+| AB-3 (Duo) | `bin/simulator create "iPhone Duo"`; it starts folded (outer display, 466x678 points, side bar too). Unfold: `python3 bin/mcp.py mobile_fold_device '{"posture":"open"}'` (inner display 669x951 points held upright; it opens held sideways, drawn 951x669, and `mobile_set_orientation` did not turn it upright on 2026-12-25). Signed in; `curl 'http://127.0.0.1:<port>/__tabs?order=/neu,/,/jahre'`; pull to refresh. Screenshot: `xcrun simctl io <udid> screenshot --display=1 --type=png <file>` folded, `--display=3` unfolded (each is black in the other state; mobile-mcp's comes back blank after `mobile_set_orientation`). Unfolded, tap each tab by name: `python3 bin/mcp.py tap '{"label": "Jahre"}'` | Neu, Übersicht, Jahre, each in its own place, Übersicht highlighted; tapping each opens its page. `mobile_list_elements_on_screen` alone shows the bug: without the fix (iOS 27.3, no `isTabBarHidden` in `update`) two of the three tabs have the same `at=` position, and two icons are drawn on top of each other with the third place empty. Also `__tabs?order=/archiv,/neu,/jahre` (one tab gone, a new one in front): every tab in its own place, the new one selected. On an iPhone only a side bar is hidden during the change, so a page scrolled to its end stays where it is. Then `__tabs?belege=0` |
 | AB-4 | Übersicht › „Zum Finanzamt" | Finanzamt tab selected; no page pushed on the Übersicht |
 | AB-6 | Finanzamt › „Neue Buchung" › Speichern | Sheet opens; it closes, Finanzamt shows „Gespeichert." |
 | AB-6 (422) | „Neue Buchung", fill „fehler", Speichern | Sheet stays with „Fehler: bitte prüfen." |
@@ -102,6 +103,17 @@ Run against the stub. Spec IDs: `docs/spec/browse.md` and `docs/spec/widget.md`.
 | FW-2 wide | Stub with `STUB_WIDGET_PAYLOAD` holding six-digit Beträge | The date column stays in place; a wide Betrag shrinks |
 
 ## Last run
+
+2026-12-25, iPhone 17 and iPhone Duo, iOS 27.3, Debug build on `bin/stub-server` (the Blueprint's `stub_base.py`), Hotwire Native iOS 1.3.2, with the main-frame check in `TabsMessages` and the side-bar-only `isTabBarHidden`:
+
+- **iPhone 17, scrolled page** (Jahre made 1,500 pt taller by a throwaway copy of the stub, not committed; it refreshed the page by a Turbo morph when the stub's tabs changed, so the scroll position was kept; a swipe to the end, then `__tabs?belege=1`): before the fix the last line moved from y=731 to y=780 (49 pt down, „Abmelden" under the tab bar at y=791); after it, it stayed at y=731.
+- **iPhone 17, AB-3 (read, stored, gone) passed** against the new stub. With the main-frame check in, „Belege" still arrived from the page (read). Stored: four tabs and „Keine Verbindung"; after the stub restarted on the same port „Erneut versuchen" opened the Übersicht still signed in. Gone: Jahre kept „Notiz" and its back button.
+- **Sign-in:** a restart of the stub on the same port kept the App signed in. After `/__logout` the login screen showed, and again after another restart; one sign-in then opened the Übersicht (stub log: one `POST /session`).
+- **iPhone Duo, AB-3 (Duo), folded:** `__tabs?order=/neu,/,/jahre` (Neu, Übersicht, Jahre) and `__tabs?order=/archiv,/neu,/jahre` (Übersicht removed, Archiv in front, selected): every tab at its own `at=` position.
+- **iPhone Duo unfolded, held sideways (951x669):** the same two changes passed; tapping Neu, Jahre and Übersicht by name (`bin/mcp.py tap`) opened each.
+- **Not run:** the Duo unfolded held upright (`mobile_set_orientation portrait` answered ok but the device stayed landscape); the iPhone 17 side bar (an iPhone has none); the Rails check.
+
+Earlier run:
 
 2026-12-24, iPhone Duo (folded, outer display, side bar) and iPhone 17, iOS 27.3, `bin/stub-server`, Debug build, after the `isTabBarHidden` fix in `TabBarController.update`:
 
