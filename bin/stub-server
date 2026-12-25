@@ -250,8 +250,8 @@ class Handler(stub_base.Handler):
         if url.path == "/import/ergebnis/1":
             return self.html("Probelauf: nichts gespeichert" if probelauf[0] else "Tabellen-Import",
                              '<p>2 Jahre, 12 Buchungen.</p>'
-                                                '<p><a href="/import/new">Noch einmal</a> <a href="/jahre">Jahre</a> '
-                                                '<a href="/finanzamt">Finanzamt</a></p>')
+                             '<p><a href="/import/new">Noch einmal</a> <a href="/jahre">Jahre</a> '
+                             '<a href="/finanzamt">Finanzamt</a></p>')
         if url.path == "/refresh_historical_location":  # turbo-rails' Turbo::Native::NavigationController: no flash read
             return self.send(200, b"Refreshing\xe2\x80\xa6")
         if url.path == "/kaputt":
