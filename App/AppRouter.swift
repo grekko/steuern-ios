@@ -68,11 +68,12 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
         tabBar.flatMap { $0.steuernTabs.first { $0.path == "/" } ?? $0.steuernTabs.first }
     }
 
-    /// Selects `tab` and shows its own page, reloaded; closes the sheet `closing` may show first (AB-4).
-    func switchTo(_ tab: SteuernTab, closing from: Navigator? = nil) {
+    /// Selects `tab` and shows its own page, reloaded; closes the sheet `closing` may show first (AB-4). `response` is
+    /// the page a form's redirect already fetched: shown as is, since fetching it used up its flash message.
+    func switchTo(_ tab: SteuernTab, closing from: Navigator? = nil, response: VisitResponse? = nil) {
         guard let tabBar, let navigator = tabBar.navigator(tab) else { return }
         if let from, from.rootViewController.presentedViewController != nil {
-            from.rootViewController.dismiss(animated: true) { [weak self] in self?.switchTo(tab) }
+            from.rootViewController.dismiss(animated: true) { [weak self] in self?.switchTo(tab, response: response) }
             return
         }
         tabBar.select(tab)
@@ -81,7 +82,7 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
         } else {
             navigator.rootViewController.popToRootViewController(animated: false)
             routingRoot = tab.url(base: AppConfig.base)
-            navigator.route(tab.url(base: AppConfig.base), options: VisitOptions(action: .replace))
+            navigator.route(tab.url(base: AppConfig.base), options: VisitOptions(action: .replace, response: response))
         }
     }
 
@@ -189,7 +190,7 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
         let starting = navigator.rootViewController.viewControllers.isEmpty
         if !routedHere, !starting, proposal.context == .default,
            let tabBar, let target = tabBar.steuernTabs.switchTarget(for: url, from: tabBar.tab(of: navigator), shown: soleURL(of: navigator), base: AppConfig.base) {
-            DispatchQueue.main.async { [weak self] in self?.switchTo(target, closing: navigator) }
+            DispatchQueue.main.async { [weak self] in self?.switchTo(target, closing: navigator, response: proposal.options.response) }
             return .reject
         }
         // A sheet's form that saved refreshes the page behind: show its last picture meanwhile (G-HSHEET-3).

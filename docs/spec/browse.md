@@ -32,16 +32,16 @@ Native tabs replace the web's top navigation, one per link of it, read from the 
   - A page with a different list rebuilds the tab bar. A new top page in Steuern becomes a tab without an app release. A tab that stays keeps its page and stays selected.
   - Each tab keeps its own page: switching back shows it where it was.
   - Only the selected tab loads at launch. The others load one at a time once a signed-in page has rendered, so a first tap shows them right away.
-- **AB-4** Given a page, when they tap a link to a tab's page („Zum Finanzamt" on the Übersicht; „Jahre" or „Finanzamt" on the Tabellen-Import result), then the app switches to that tab. That tab's page reloads; no page is pushed onto another tab.
+- **AB-4** Given a page, when they tap a link to a tab's page („Zum Finanzamt" on the Übersicht; „Jahre" or „Finanzamt" on the Tabellen-Import result), then the app switches to that tab. That tab's page reloads; no page is pushed onto another tab. A form that redirects to a tab's page (Sync's „Übernehmen" when Money fails) shows the page its redirect fetched, with its message.
 - **AB-5** Given a page, when they tap a link to another page of the same tab, then it is pushed with a back button. The bar's title becomes the new page's `<title>`.
-- **AB-6** Given a link to a form (`…/new` or `…/edit`: Neues Jahr, a Jahr in the table, Neue Buchung, Bearbeiten, Vorauszahlungsbescheid, Tabellen-Import), when tapped, then the form opens as a native sheet with the large detent and no pull to refresh.
+- **AB-6** Given a link to a form (`…/new` or `…/edit`: Neues Jahr, a Jahr in the table, Neue Buchung, also from a payment on the Sync page, Bearbeiten, Vorauszahlungsbescheid, Tabellen-Import), when tapped, then the form opens as a native sheet with the large detent and no pull to refresh.
   - The form saves: the sheet closes and the page behind reloads with the flash notice.
   - The form fails validation (422): the sheet stays and shows the errors.
   - A swipe down closes the sheet without saving.
   - „Zurück" in a form closes the sheet.
-- **AB-7** Given „Gebucht" on an Offene Buchung, when tapped, then the Finanzamt page updates in place with its notice and no new screen. A spinner shows while the submit runs.
+- **AB-7** Given „Gebucht" on an Offene Buchung, on Finanzamt or the Übersicht, when they pick a date (today is filled in, the iOS date picker opens) and tap it, then the page they are on updates in place with its notice and no new screen. A refused date or a Buchung that is gebucht already shows Steuern's alert in the same place. A spinner shows while the submit runs.
 - **AB-8** Given „Jahr löschen" or „Buchung löschen", when tapped, then a native alert asks first (Steuern's `data-turbo-confirm` text). Only „OK" deletes.
-- **AB-9** Given the Tabellen-Import sheet, when they pick the two CSV files, then the iOS document picker opens from the file fields. The upload and the Probelauf work as in Safari, and the result page shows.
+- **AB-9** Given the Tabellen-Import sheet, when they pick the two CSV files, then the iOS document picker opens from the file fields. The upload and the Probelauf work as in Safari, and the result page is pushed onto the tab the sheet was opened from (Jahre and Finanzamt link it).
 - **AB-10** Given a link to another host (if any page has one), when tapped, then it opens in a Safari sheet inside the app (`SFSafariViewController`). `mailto:` and `tel:` open their system app.
 - **AB-11** Given no network, when the app opens, then the connection error screen shows `error.offline.title`, `error.offline.body` and `error.retry`; `error.retry` reloads.
 - **AB-12** Given a tab's page, when they pull down, then it reloads.
@@ -50,3 +50,7 @@ Native tabs replace the web's top navigation, one per link of it, read from the 
 - **AB-15** Given the Übersicht tab, then its bar has a button (SF Symbol `key`, VoiceOver `widgetzugang.button`) that opens the Widget-Zugang sheet (`widget.md`, FW-8). The other tabs don't have it.
 - **AB-16** Given the app goes to the background, then it asks WidgetKit to reload the Fällig-Widget's timelines. A Buchung changed in the app then shows in the widget soon after.
 - **AB-17** Given the app in use, when a page lands on `/session/new` (the session ended, or a cold boot without it), then the Anmeldung replaces the tab bar once and covers every tab; the page counts as no sign-in, so nothing preloads and a held widget tap doesn't open. After the sign-in every tab starts fresh and the rest preload as at launch (ADR 0005).
+- **AB-18** Given Finanzamt, when they tap „Sync", then the Sync page is pushed with a back button and shows its notice.
+  - „Übernehmen" stays on the Sync page with its notice, without a second copy of the page: one back leads to Finanzamt.
+  - „Neue Buchung" and „Bearbeiten" there open as sheets (AB-6); saving refreshes the Sync page with the notice. „Zurück" in either sheet, also in „Neue Buchung" after a validation error, links to `/finanzamt`, so it closes the sheet and leaves Sync for Finanzamt (AB-4).
+  - Money fails during „Sync" or „Übernehmen": Finanzamt shows with Steuern's alert.
