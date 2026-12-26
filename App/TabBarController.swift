@@ -11,6 +11,7 @@ final class TabBarController: UITabBarController, UITabBarControllerDelegate {
     private(set) var steuernTabs: [SteuernTab] = []  // `tabs` is UIKit's
     private var navigators: [String: Navigator] = [:]  // by the tab's path; reach one through `navigator(_:)`
     private unowned let navigatorDelegate: NavigatorDelegate
+    private var staleTabs = StaleTabs()
 
     init(_ steuernTabs: [SteuernTab], navigatorDelegate: NavigatorDelegate) {
         self.navigatorDelegate = navigatorDelegate
@@ -97,8 +98,36 @@ final class TabBarController: UITabBarController, UITabBarControllerDelegate {
         navigator(tab)?.start()
     }
 
+    /// `tab` comes on screen: starts it, or loads the page it shows again if another tab sent a form since (AB-3).
+    /// Hotwire's `markContentAsStale` doesn't do it: a page ignores its appearing when only the tab changes. Nor does
+    /// `Session.reload`: it skips a preloaded page that was never on screen, and takes the page below one that was
+    /// pushed while another tab showed. The full load also empties Turbo's snapshots, so going back loads anew too.
+    func open(_ tab: SteuernTab) {
+        let reload = staleTabs.open(tab.path)
+        guard loadedPaths.contains(tab.path) else { return start(tab) }
+        guard reload, let navigator = navigator(tab),
+              let page = navigator.rootViewController.topViewController as? Visitable else { return }
+        ConnectionErrorView.dismiss(from: page.visitableViewController)  // an earlier failed load's
+        navigator.session.visit(page, reload: true)
+    }
+
+    /// `tab`'s page is being loaded anyway: opening it needs no reload.
+    func loadedAnew(_ tab: SteuernTab) {
+        staleTabs.loadedAnew(tab.path)
+    }
+
+    /// A page in `webView`, a tab's or its sheet's, reports a form (`FormsScript`).
+    func form(_ event: StaleTabs.Event, in webView: WKWebView) {
+        guard let tab = steuernTabs.first(where: { tab in
+            let navigator = navigator(tab)!
+            return navigator.session.webView === webView || navigator.modalSession.webView === webView
+        }) else { return }
+        staleTabs.form(event, in: tab.path, loaded: loadedPaths)
+    }
+
     func tabBarController(_ tabBarController: UITabBarController, didSelectTab selectedTab: UITab, previousTab: UITab?) {
-        start(current)
+        guard selectedTab !== previousTab else { return }  // a second tap on the tab on screen only goes back to its first page
+        open(current)
     }
 }
 
@@ -153,10 +182,31 @@ enum TabsScript {
         """, injectionTime: .atDocumentStart, forMainFrameOnly: true)
 }
 
-/// The page script's message, handed to the router.
-final class TabsMessages: NSObject, WKScriptMessageHandler {
+/// The page script that reports every form Turbo sends, and every new page load, to `steuernForms` (AB-3). Not Hotwire's
+/// `formSubmissionDidStart` and `DidFinish`: they don't say which Navigator sent the form, and two can run at once.
+@MainActor
+enum FormsScript {
+    static let name = "steuernForms"
+    static let script = WKUserScript(source: """
+        (() => {
+          const post = event => window.webkit.messageHandlers.\(name).postMessage(event)
+          post("\(StaleTabs.Event.newDocument.rawValue)")
+          document.addEventListener("turbo:submit-start", () => post("\(StaleTabs.Event.started.rawValue)"))
+          document.addEventListener("turbo:submit-end", () => post("\(StaleTabs.Event.ended.rawValue)"))
+        })()
+        """, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+}
+
+/// The page scripts' messages, handed to the router.
+final class PageMessages: NSObject, WKScriptMessageHandler {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame else { return }  // iOS delivers an embedded frame's messages too
-        MainActor.assumeIsolated { AppRouter.shared.tabsArrived(message.body) }
+        MainActor.assumeIsolated {
+            switch message.name {
+            case TabsScript.name: AppRouter.shared.tabsArrived(message.body)
+            case FormsScript.name: AppRouter.shared.formArrived(message.body, from: message.webView)
+            default: break
+            }
+        }
     }
 }

@@ -20,7 +20,7 @@ struct ConnectionErrorView: View {
 
     @MainActor
     static func present(on controller: UIViewController, retry: (() -> Void)?) {
-        controller.children.filter { $0 is UIHostingController<ConnectionErrorView> }.forEach { $0.removeFromParent(); $0.view.removeFromSuperview() }
+        dismiss(from: controller)
         var host: UIHostingController<ConnectionErrorView>?
         host = UIHostingController(rootView: ConnectionErrorView {
             host?.view.removeFromSuperview()
@@ -33,5 +33,12 @@ struct ConnectionErrorView: View {
         host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         controller.view.addSubview(host.view)
         host.didMove(toParent: controller)
+    }
+
+    /// Call it before a page with an error loads again, as „Erneut versuchen" does, not once it has rendered: Hotwire also
+    /// reports a cached picture as rendered, which can come after a fast failure and would take its error away.
+    @MainActor
+    static func dismiss(from controller: UIViewController) {
+        controller.children.filter { $0 is UIHostingController<ConnectionErrorView> }.forEach { $0.removeFromParent(); $0.view.removeFromSuperview() }
     }
 }

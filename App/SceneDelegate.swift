@@ -33,7 +33,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         Hotwire.config.pathConfiguration.matchQueryStrings = false
         Hotwire.config.makeCustomWebView = { configuration in
             configuration.userContentController.addUserScript(TabsScript.script)
-            configuration.userContentController.add(TabsMessages(), name: TabsScript.name)
+            configuration.userContentController.addUserScript(FormsScript.script)
+            let messages = PageMessages()
+            configuration.userContentController.add(messages, name: TabsScript.name)
+            configuration.userContentController.add(messages, name: FormsScript.name)
             let webView = WKWebView(frame: .zero, configuration: configuration)
             #if DEBUG
             webView.isInspectable = true
