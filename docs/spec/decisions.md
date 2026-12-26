@@ -47,6 +47,7 @@ Specification approved by the Main Operator on 2026-12-13 as written, with its d
    - A page script (`FormsScript`) reports when Turbo starts and ends a form; its web view says which tab sent it. Hotwire's `formSubmissionDidStart` and `formSubmissionDidFinish` don't, and forms can run in two tabs at once (Sync takes a while). SteuernKit's `StaleTabs` holds the tabs to reload.
    - The reload is a full page load of the page the tab shows. It also empties Turbo's snapshots, so going back loads anew. Hotwire's `markContentAsStale` doesn't work here: a page ignores its appearing when only the tab changes. The page starts at its top.
    - A form Steuern refuses (a validation error) reloads the other tabs too. Avoiding it isn't worth the code.
+   - „Keine Verbindung" from an earlier failed load goes away before the reload, as with „Erneut versuchen"; if the page fails again, it shows again.
    - A tab whose own form still runs isn't reloaded when it is opened, because that would drop the form's result. It reloads the next time after that.
    - When another tab sends a form while Sync runs, the Sync page reloads too once it is opened, so „Sync fertig: …" is gone by then. What Sync filled in still stands under „Gerade eingetragen".
 
