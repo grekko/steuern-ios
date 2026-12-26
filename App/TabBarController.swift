@@ -107,6 +107,7 @@ final class TabBarController: UITabBarController, UITabBarControllerDelegate {
         guard loadedPaths.contains(tab.path) else { return start(tab) }
         guard reload, let navigator = navigator(tab),
               let page = navigator.rootViewController.topViewController as? Visitable else { return }
+        ConnectionErrorView.dismiss(from: page.visitableViewController)  // an earlier failed load's
         navigator.session.visit(page, reload: true)
     }
 
