@@ -80,6 +80,8 @@ Against the local Steuern. Read the `Started` lines of the Rails log after each 
     - iPhone 17: „Keine Verbindung" stays. It vanished 3 of 3 times when the app removed it as a page rendered, because Hotwire reports the cached picture as rendered after the failure.
 12. A form Steuern refuses: Finanzamt › „Neue Buchung" with the Zeitraum „xx" › „Zurück" › Übersicht.
     - iPhone 17: the sheet stays with the error; the Übersicht reloads once (`decisions.md`, correction 7).
+13. Finanzamt › „Gebucht", then `xcrun simctl openurl <udid> steuern-app://uebersicht` (what a tap on the widget opens). Übersicht is selected, one `GET /`, current; Jahre and back: no further `GET /`.
+14. Sync open, Übersicht › „Gebucht" › Finanzamt (Sync reloads), then swipe back from the left edge. One `GET /finanzamt`, current, no back button left; changing tabs afterwards sends no request.
 
 ## The Widget-Zugang on the simulator
 
@@ -155,7 +157,7 @@ One line per check: replace it when you run the check again, git keeps the older
 | AB-1, AB-17 | 2026-12-25, iPhone 17, Rails: fresh simulator, wrong password, sign-in, session deleted on the server |
 | AB-2 | 2026-12-25, iPhone 17, Rails |
 | AB-3 | 2026-12-25, iPhone 17, stub: with „Notiz" open on Jahre, back from Finanzamt and Übersicht it still showed, without a new request |
-| AB-3 (after a form) | 2026-12-26, Rails: iPhone 17 steps 1 to 8 and 10 to 12, iPad Pro 13-inch in portrait step 9; details in „The other tabs after a form" |
+| AB-3 (after a form) | 2026-12-26, Rails: iPhone 17 steps 1 to 8 and 10 to 12, iPad Pro 13-inch in portrait step 9; steps 13 and 14 on iPhone 17 against the local Steuern (e954ab9) by QA, both passed; details in „The other tabs after a form" |
 | AB-3 (read, stored, gone) | 2026-12-26, iPhone 17, stub: read, and the selected tab gone (Belege open: the Übersicht is selected and shows its page). 2026-12-25, iPhone 17, stub: all three. A page scrolled to its end stayed in place when the tabs changed (last line at y=731 before and after; Jahre made 1,500 pt taller in a throwaway copy of the stub) |
 | AB-3 (Duo) | 2026-12-25, iPhone Duo, stub: folded; unfolded sideways, and upright by QA. Four and five tabs unfolded: QA, 2026-12-24. The same tab changes on an iPad Pro 13-inch, both orientations: 2026-12-25 |
 | AB-4 | 2026-12-25, iPhone 17, Rails: „Zum Finanzamt", and „Jahre" and „Finanzamt" on the import result |
