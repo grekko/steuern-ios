@@ -125,7 +125,7 @@ One line per check: replace it when you run the check again, git keeps the older
 | AB-2 | 2026-12-25, iPhone 17, Rails |
 | AB-3 | 2026-12-25, iPhone 17, stub: with „Notiz" open on Jahre, back from Finanzamt and Übersicht it still showed, without a new request |
 | AB-3 (after a form) | 2026-12-26, Rails: iPhone 17, steps 1 to 8 and an expired import result; iPad Pro 13-inch in portrait, step 9 |
-| AB-3 (read, stored, gone) | 2026-12-25, iPhone 17, stub. A page scrolled to its end stayed in place when the tabs changed (last line at y=731 before and after; Jahre made 1,500 pt taller in a throwaway copy of the stub) |
+| AB-3 (read, stored, gone) | 2026-12-26, iPhone 17, stub: read, and the selected tab gone (Belege open: the Übersicht is selected and shows its page). 2026-12-25, iPhone 17, stub: all three. A page scrolled to its end stayed in place when the tabs changed (last line at y=731 before and after; Jahre made 1,500 pt taller in a throwaway copy of the stub) |
 | AB-3 (Duo) | 2026-12-25, iPhone Duo, stub: folded; unfolded sideways, and upright by QA. Four and five tabs unfolded: QA, 2026-12-24. The same tab changes on an iPad Pro 13-inch, both orientations: 2026-12-25 |
 | AB-4 | 2026-12-25, iPhone 17, Rails: „Zum Finanzamt", and „Jahre" and „Finanzamt" on the import result |
 | AB-4 (message) | 2026-12-25: failed on the iPhone 17 against Rails (Finanzamt loaded twice, no alert); passed after the fix (`decisions.md`, correction 5) on the iPhone 17 and, in landscape, the iPad Pro 13-inch against Rails, and on the iPad against the stub. Again on the iPhone 17 against Rails after correction 6, same day |
