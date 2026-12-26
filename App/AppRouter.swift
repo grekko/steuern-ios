@@ -3,6 +3,7 @@ import SafariServices
 import SteuernKit
 import SwiftUI
 import UIKit
+import WebKit
 import WidgetKit
 
 /// Owns the window's root: the tab bar with one Hotwire Navigator per tab, read from Steuern's top navigation (spec
@@ -52,9 +53,16 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
     func tabsArrived(_ body: Any) {
         guard let tabBar, let tabs = SteuernTab.list(message: body, base: AppConfig.base), tabs != tabBar.steuernTabs else { return }
         SteuernTab.store(tabs, in: .standard)
+        let selected = tabBar.current.path
         tabBar.update(tabs)
-        tabBar.start(tabBar.current)
+        if tabBar.current.path != selected { tabBar.open(tabBar.current) }
         preloadNext()
+    }
+
+    /// The page script's form events (AB-3): the other tabs load their page again when they are opened next.
+    func formArrived(_ body: Any, from webView: WKWebView?) {
+        guard let webView, let event = (body as? String).flatMap(StaleTabs.Event.init) else { return }
+        tabBar?.form(event, in: webView)
     }
 
     /// Starts the next tab without a page in the background, if `TabPreloader` says so.
@@ -76,6 +84,7 @@ final class AppRouter: NSObject, @preconcurrency NavigatorDelegate {
             from.rootViewController.dismiss(animated: true) { [weak self] in self?.switchTo(tab, response: response) }
             return
         }
+        tabBar.loadedAnew(tab)
         tabBar.select(tab)
         if navigator.rootViewController.viewControllers.isEmpty {
             navigator.start()
