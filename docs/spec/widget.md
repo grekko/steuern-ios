@@ -100,7 +100,7 @@ The values never pass through a chat, a transcript or the repo; a Session never 
 3. On the iPhone: Steuern-App › Übersicht › 🔑 › Einsetzen. Universal Clipboard carries the copy over.
 4. Back on the Mac: `pbcopy </dev/null`.
 
-Rotating the token is the same three steps.
+Rotating the token: put the new value into Steuern's credentials and into the login, deploy Steuern, then repeat steps 2 to 4.
 
 ## Device test (the Main Operator, once)
 
