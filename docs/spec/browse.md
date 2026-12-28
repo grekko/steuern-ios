@@ -35,7 +35,7 @@ Native tabs replace the web's top navigation, one per link of it, read from the 
   - Only the selected tab loads at launch. The others load one at a time once a signed-in page has rendered, so a first tap shows them right away.
 - **AB-4** Given a page, when they tap a link to a tab's page („Zum Finanzamt" on the Übersicht; „Jahre" or „Finanzamt" on the Tabellen-Import result), then the app switches to that tab. That tab's page reloads; no page is pushed onto another tab. A form that redirects to a tab's page (Sync's „Übernehmen" when Money fails) shows the page its redirect fetched, with its message.
 - **AB-5** Given a page, when they tap a link to another page of the same tab, then it is pushed with a back button. The bar's title becomes the new page's `<title>`.
-- **AB-6** Given a link to a form (`…/new` or `…/edit`: Neues Jahr, a Jahr in the table, Neue Buchung, also from a payment on the Sync page, Bearbeiten, Vorauszahlungsbescheid, Tabellen-Import), when tapped, then the form opens as a native sheet with the large detent and no pull to refresh.
+- **AB-6** Given a link to a form (`…/new` or `…/edit`: Neues Jahr, a Jahr in the table, Neue Buchung, also from a payment on the Sync page, Bearbeiten, Vorauszahlungsbescheid, Tabellen-Import, Neue Einnahme, Einnahme bearbeiten), when tapped, then the form opens as a native sheet with the large detent and no pull to refresh.
   - The form saves: the sheet closes and the page behind reloads with the flash notice.
   - The form fails validation (422): the sheet stays and shows the errors.
   - A swipe down closes the sheet without saving.
