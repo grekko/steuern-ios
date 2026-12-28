@@ -41,7 +41,7 @@ Native tabs replace the web's top navigation, one per link of it, read from the 
   - A swipe down closes the sheet without saving.
   - „Zurück" in a form closes the sheet.
 - **AB-7** Given „Gebucht" on an Offene Buchung, on Finanzamt or the Übersicht, when they pick a date (today is filled in, the iOS date picker opens) and tap it, then the page they are on updates in place with its notice and no new screen. A refused date or a Buchung that is gebucht already shows Steuern's alert in the same place. A spinner shows while the submit runs.
-- **AB-8** Given „Jahr löschen" or „Buchung löschen", when tapped, then a native alert asks first (Steuern's `data-turbo-confirm` text). Only „OK" deletes.
+- **AB-8** Given „Jahr löschen", „Buchung löschen" or „Einnahme löschen", when tapped, then a native alert asks first (Steuern's `data-turbo-confirm` text). Only „OK" deletes.
 - **AB-9** Given the Tabellen-Import sheet, when they pick the two CSV files, then the iOS document picker opens from the file fields. The upload and the Probelauf work as in Safari, and the result page is pushed onto the tab the sheet was opened from (Jahre and Finanzamt link it).
 - **AB-10** Given a link to another host (if any page has one), when tapped, then it opens in a Safari sheet inside the app (`SFSafariViewController`). `mailto:` and `tel:` open their system app.
 - **AB-11** Given no network, when the app opens, then the connection error screen shows `error.offline.title`, `error.offline.body` and `error.retry`; `error.retry` reloads.

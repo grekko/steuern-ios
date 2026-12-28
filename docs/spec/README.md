@@ -61,9 +61,9 @@ The server side belongs to Project "Steuern" and is handed over as a Handoff. Th
 
 Later rules win. The last rule keeps Steuern's login (`/session/new`) out of a sheet (`decisions.md`, correction 1).
 
-The modal rule covers every form: Neues Jahr, Jahr bearbeiten, Neue Buchung, Neue Buchung from a payment (`/finanzamt/sync/:zahlung/new`), Buchung bearbeiten, Einnahme (`/einnahmen/new`, `/einnahmen/:id/edit`), Vorauszahlungsbescheid and Tabellen-Import.
+The modal rule covers every form: Neues Jahr, Jahr bearbeiten, Neue Buchung, Neue Buchung from a payment (`/finanzamt/sync/:zahlung/new`), Buchung bearbeiten, Neue Einnahme, Einnahme bearbeiten, Vorauszahlungsbescheid and Tabellen-Import.
 
-- **A form that saves closes its sheet and refreshes the page behind it.** Creating, updating or deleting a Jahr, creating, updating or deleting a Buchung, creating, updating or deleting an Einnahme, and saving a Vorauszahlungsbescheid set `flash[:notice]` and answer with `refresh_or_redirect_to` (redirecting native requests to `/refresh_historical_location` so Hotwire Native closes the sheet and reloads the page behind with the notice; browsers keep their normal redirect).
+- **A form that saves closes its sheet and refreshes the page behind it.** Creating, updating or deleting a Jahr, a Buchung or an Einnahme, and saving a Vorauszahlungsbescheid set `flash[:notice]` and answer with `refresh_or_redirect_to` (redirecting native requests to `/refresh_historical_location` so Hotwire Native closes the sheet and reloads the page behind with the notice; browsers keep their normal redirect).
 - A 422 render on a validation error stays in the sheet.
 - These actions keep a plain redirect:
   - signing in (`/session`): the login isn't a sheet (the `^/session` rule);
