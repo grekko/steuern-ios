@@ -63,7 +63,7 @@ Coding agents write all code here. The glossary and the ADRs are how a human ste
 ### Secrets
 
 - Never commit secrets, signing material, credentials or private infrastructure details: no `.p8`, `.p12`, `.cer`, `.pem`, `.key`, `.mobileprovision`, `.keychain*`, App Store Connect key/issuer IDs or keychain passwords, tokens, cookies, passwords, Basic Auth, private hostnames/IPs, Cloudflare Access team domains or absolute `/Users/...` home paths.
-- Keep secrets outside the repo: App Store Connect keys and signing config in `~/.appstoreconnect/` (or `ASC_*` env vars); the widget bearer token in macOS Keychain (`steuern-widget-api-token`) and the shared iOS Keychain; CI secrets in GitHub Actions encrypted secrets; local overrides in git-ignored `.env` files.
+- Keep secrets outside the repo: App Store Connect keys and signing config in `~/.appstoreconnect/` (or `ASC_*` env vars); the widget bearer token as the login `steuern-widget-api-token` (read with `~/.claude/skills/access/login read`) and in the shared iOS Keychain; CI secrets in GitHub Actions encrypted secrets; local overrides in git-ignored `.env` files.
 - CI runs gitleaks on every push and PR; never bypass git hooks with `--no-verify`.
 - If a secret slips into git: stop immediately (do not push; if already pushed, assume compromise), rotate or revoke it first (Main Operator), then remove it from git (amend/reset if unpushed, or `git filter-repo` + force-push + GitHub Support cache purge if pushed).
 

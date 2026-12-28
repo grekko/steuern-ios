@@ -91,16 +91,16 @@ The answer and its rules are in `README.md`, "Contract with Steuern", section 4.
 
 The values never pass through a chat, a transcript or the repo; a Session never reads them. This is `rails-companion-ios/reference/native-api.md`, "Putting the token on the iPhone", for steuern.
 
-1. Steuern holds the widget token in its credentials, and the Mac has the Keychain item `steuern-widget-api-token`.
+1. Steuern holds the widget token in its credentials, and the Mac keeps it as the login `steuern-widget-api-token`.
 2. On the Mac, in Terminal.app, copy the token:
 
    ```bash
-   security find-generic-password -s steuern-widget-api-token -w | pbcopy
+   ~/.claude/skills/access/login read steuern-widget-api-token | pbcopy
    ```
 3. On the iPhone: Steuern-App › Übersicht › 🔑 › Einsetzen. Universal Clipboard carries the copy over.
 4. Back on the Mac: `pbcopy </dev/null`.
 
-Rotating the token is the same three steps.
+Rotating the token: put the new value into Steuern's credentials and into the login, deploy Steuern, then repeat steps 2 to 4.
 
 ## Device test (the Main Operator, once)
 
