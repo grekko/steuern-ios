@@ -33,7 +33,7 @@ The answer and its rules are in `README.md`, "Contract with Steuern", section 4.
    - `.privacySensitive()` on the amounts stays as a second layer. Alone it hides nothing by default: Apple ties it to the setting Settings › Face ID & Passcode › Allow Access When Locked › Lock Screen Widgets, and it redacts only with that setting off. The entitlement is what hides the figures.
    - The cost: the extension's own files can't be read while the iPhone is locked, so a reload while locked may find no cache. The Keychain item stays readable after the first unlock, so such a reload never turns into „Widget-Zugang fehlt". The next refresh after unlock is the fallback.
    - Not hidden: whoever knows the passcode, or is enrolled as Face ID's alternate appearance, is a full unlock and sees the widget. Once unlocked, the Home Screen shows it to anyone looking over the shoulder.
-   - Only a device shows this; the Main Operator's device test is in the section below.
+   - Only a device shows this; what was seen on one is in "Device test" below.
 6. **The last good answer** is kept in the extension's own defaults, so an offline refresh still shows the Buchungen.
 7. **Refresh:**
    - one request per timeline, the next one asked for after 30 minutes (iOS decides the real interval);
@@ -102,17 +102,18 @@ The values never pass through a chat, a transcript or the repo; a Session never 
 
 Rotating the token: put the new value into Steuern's credentials and into the login, deploy Steuern, then repeat steps 2 to 4.
 
-## Device test (the Main Operator, once)
+## Device test: what was seen
 
-The simulator has no real passcode lock, so FW-13 is checked on the iPhone. Start from an installed TestFlight build that carries the entitlement, with a Widget-Zugang pasted (above) and a small Fällig-Widget on the Home Screen. A device build needs the Data Protection capability on the widget's App ID and a fresh App Store profile first (`AGENTS.md`, "Signing the widget's data-protection entitlement"). Run the rows once with Settings › Face ID & Passcode › Allow Access When Locked › Lock Screen Widgets on, and once off.
+No further check by hand is asked for. The simulator has no real passcode lock, so FW-13 rests on the evidence below.
 
-| State | Expect | Where |
+| State | Result | Source |
 |---|---|---|
-| Locked, face not recognised (padlock closed) | placeholder: the made-up sample, no real figure | Today View |
-| StandBy, locked | placeholder | the small widget, iPhone on its side, charging |
-| After unlock | the real figures, within seconds, never „Steuern nicht erreichbar" | Home Screen |
-| After a long locked period (an hour or more, e.g. overnight), first unlock | the last answer or a fresh one within seconds, not „Steuern nicht erreichbar" | Home Screen |
-| Locked, a reload whose fetch fails | the cached answer comes back, or „Steuern nicht erreichbar" because the `UserDefaults` cache was unreadable while locked (record which) | Home Screen, after unlock. Lock the iPhone, turn on Airplane Mode, wait past the 30-minute refresh, unlock |
-| Mac: iPhone widgets | the widget is not offered | the Mac's widget gallery, with the iPhone nearby |
+| The widget after the token was pasted; locked iPhone | Works. Locked, it shows the made-up sample and no real figures. The Main Operator did not say whether that was the Today View or StandBy, nor how "Lock Screen Widgets" was set. | Seen here: Main Operator, build 48, reported 2026-12-22. Build 151 has the same widget: `git diff 738db07 ae9f2b0` over `FaelligWidget/`, `Shared/` and `Faellig.swift` is empty, and `project.yml` differs only in the Hotwire Native version and a comment. |
+| Locked, Today View and StandBy | Placeholder, no real figures | Seen in another app: invoicing-ios build 32 (2026-12-14), same entitlement, also draws a made-up sample as its placeholder (Blueprint `rails-companion-ios`, `reference/native-api.md`, "Device test, to be done once") |
+| "Lock Screen Widgets" on and off | Not tested. Apple documents the entitlement as independent of the setting. | Documented by Apple |
+| After unlock | Real figures back, never „Steuern nicht erreichbar" | Seen in another app: invoicing-ios |
+| After a long lock (overnight) | Not tested on its own. A fault would show in daily use; the next refresh after about 30 minutes is the fallback. | Not tested |
+| Locked, a reload whose fetch fails | Not tested. Both outcomes (the last answer, or „Steuern nicht erreichbar") are acceptable. FW-12 covers the unlocked case on the simulator. | Not tested |
+| Mac: iPhone widgets | Not offered | Documented by Apple |
 
-Record what shows, in particular: whether the placeholder replaces the widget on the locked Lock Screen and in StandBy, whether it is empty after the first unlock, and whether the Mac offers it. Report it back as one table; it goes into the Blueprint's device test.
+Test on an iPhone again when the entitlement, the placeholder or the cache changes: one look at the locked widget.

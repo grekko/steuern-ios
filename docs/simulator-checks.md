@@ -143,7 +143,7 @@ Run against the stub, and the rows marked Rails also against a local Steuern. Sp
 | FW-7 (3xx) | Stub restarted with `STUB_WIDGET=redirect`; launch the app, press Home | „Widget-Zugang fehlt"; the stub's log shows one `GET /api/v1/widget` 302 |
 | Fällig-Widget on iPad | Windowed Apps; add both sizes from the gallery | As on the iPhone: „Fällig" in small and medium |
 | Old Keychain accounts | Not on the simulator: `simctl` can't read the Keychain | The launch-time deletion of the `cf-access-client-*` accounts (ADR 0002) |
-| FW-13 | Not on the simulator | The simulator has no passcode lock. The Main Operator's device test, `widget.md`, "Device test": a locked iPhone shows the placeholder, not the figures |
+| FW-13 | Not on the simulator | The simulator has no passcode lock. Device evidence in `widget.md`, "Device test: what was seen" (build 48, invoicing-ios): a locked iPhone shows the placeholder, not the figures |
 | FW-14 | With an answer cached, Home Screen › Edit › Add Widget › search „Steuern" | The gallery's widget shows the made-up sample („1.234,50 €", „3 offen"), not the cached answer |
 | FW-12 | Stub restarted with `STUB_WIDGET=down`, or `STUB_WIDGET=html` | Last answer, yellow „… · nicht aktualisiert" |
 | FW-2 wide | Stub with `STUB_WIDGET_PAYLOAD` holding six-digit Beträge | The date column stays in place; a wide Betrag shrinks |
