@@ -31,13 +31,13 @@ How to run and check the App on a simulator. Logic in `Packages/SteuernKit` is c
 
 ## Against a local Steuern
 
-The real Rails pages with made-up data: the sign-in (ADR 0005), Sync, Gebucht, the Tabellen-Import.
+The real Rails pages with made-up data: the sign-in (ADR 0005), Sync, Gebucht, the Tabellen-Import, the Projektion.
 
 1. Copy the app, never edit the original. Leave out the key, so no real seed users load, and `.claude`, which holds worktrees:
    `rsync -a --exclude config/master.key --exclude .git --exclude .claude --exclude '.env*' --exclude log --exclude tmp --exclude storage ~/scm/grekko.steuern/ tmp/steuern/` (`tmp/` is git-ignored).
 2. A fresh development SQLite, from inside the copy (`mise exec -C tmp/steuern --`):
    `SEED_USERS="main@example.com:made-up-pass" bin/rails db:setup`. The seeds also make `test@example.com` (`passwort123`), Jahre and Buchungen, all made up.
-3. Money: `config/environments/development.rb` fixes its address to `http://127.0.0.1:4999` with a made-up token. Check that before the first Sync (`bin/rails runner 'puts Rails.application.config.x.money_api.url'`), then run a second stub there: `bin/stub-server 4999`. Its payments fit the seeds: „Sync" fills in one Buchung, links one and leaves two Vorschläge and two payments without a Buchung. `curl '127.0.0.1:4999/__money?down=1'` makes Money fail, `down=0` heals it.
+3. Money and Invoicing: `config/environments/development.rb` fixes both addresses to `http://127.0.0.1:4999` with made-up tokens. Check that before opening a page (`bin/rails runner 'puts Rails.application.config.x.money_api.url, Rails.application.config.x.invoicing_api.url'`; the Übersicht and Jahre ask Invoicing by themselves), then run a second stub there: `bin/stub-server 4999`. Its payments fit the seeds: „Sync" fills in one Buchung, links one and leaves two Vorschläge and two payments without a Buchung. `curl '127.0.0.1:4999/__money?down=1'` makes Money fail, `down=0` heals it.
 4. `bin/rails server -b 127.0.0.1 -p <port>` in the copy. Point the app at it: `STEUERN_BASE_URL=http://localhost:<port>` for the build, `defaults write de.grekko.steuern-ios baseURL http://localhost:<port>` for the app.
 5. End a session by deleting its row (`sqlite3 tmp/steuern/storage/development.sqlite3 'delete from sessions'`), then use the app (AB-17). Ten sign-ins within 3 minutes are the limit.
 6. Between runs: `sqlite3 <the database> ".backup <file>"` once after the seeds, `".restore <file>"` to start over; the server can keep running.
@@ -82,6 +82,20 @@ Against the local Steuern. Read the `Started` lines of the Rails log after each 
     - iPhone 17: the sheet stays with the error; the Übersicht reloads once (`decisions.md`, correction 7).
 13. Finanzamt › „Gebucht", then `xcrun simctl openurl <udid> steuern-app://uebersicht` (what a tap on the widget opens). Übersicht is selected, one `GET /`, current; Jahre and back: no further `GET /`.
 14. Sync open, Übersicht › „Gebucht" › Finanzamt (Sync reloads), then swipe back from the left edge. One `GET /finanzamt`, current, no back button left; changing tabs afterwards sends no request.
+
+## The Projektion and the Einnahmen (AB-19)
+
+Against the local Steuern. A page counts as current only when the Rails log shows the GET of the page and then of its estimate (`/projektionen/<year>` for the Übersicht, `/projektionen` for Jahre) and the figure on the screen is the new one.
+
+1. Launch, let the tabs preload: the log shows `GET /projektionen` before Jahre was opened. Tap Jahre: figures, not „…", and no request. Pull to refresh on both pages: the page and its estimate again.
+2. Übersicht › „Einnahmen eintragen": the list with a back button. Back without a form: the Übersicht at once, no request. „Neue Einnahme" and „Bearbeiten" open as sheets.
+3. „Neue Einnahme" with the Betrag 99999999999: `POST` 422, the sheet stays with the error (an empty Betrag sends nothing, WebKit stops it). „Zurück" closes the sheet; the list is there once. Again with 200000: the list shows it and „Einnahme angelegt.".
+   - Use 200000, not a small Betrag: Steuern scales up only the complete months, so an Einnahme dated today changes the estimate only once the income so far is higher than that (`Projektion#hochrechnen`). 5000 does it only from about 10 December; 200000 did on all nine dates QA tried from February to December.
+   - In January the Übersicht shows last year's Projektion: date the Einnahme in last year (QA: 5000 dated 20 January 2026 changed it on 5 January 2027).
+4. Jahre › „Einnahmen eintragen" › „Bearbeiten" › „Einnahme löschen": the alert „Einnahme löschen?". „Cancel" sends nothing and the sheet stays; „OK" sends the `DELETE`, the sheet closes, „Einnahme gelöscht.".
+5. After step 3 and after step 4: back (button, and a swipe from the left edge), then the other tab. Also „Bearbeiten" with a changed Betrag › „Speichern" › „Zu den Jahren", then the Übersicht tab › back. One new GET of each page and its estimate, with the new figure.
+6. Jahre, once the estimate is there: swipe the table left (`swipe_on_screen` with `"direction": "left", "x": 330, "y": 450, "distance": 150`), tap 2025: the sheet „Jahr 2025". „Speichern": „Jahr 2025 gespeichert." and the estimate again.
+7. Stop the stub on 4999, pull to refresh on both pages: they open, with „Noch keine Schätzung" and „Invoicing ist gerade nicht erreichbar.".
 
 ## The Widget-Zugang on the simulator
 
@@ -133,6 +147,7 @@ Run against the stub, and the rows marked Rails also against a local Steuern. Sp
 | AB-18 (back, Rails) | Fresh seeds. Finanzamt › „Sync" › back, by the button and by a swipe from the left edge (`mobile_drag_on_screen` from x 2 to 380); „Sync" › „Übernehmen" › back; the same after a sheet from Sync („Neue Buchung", „Bearbeiten": saved, and „Zurück"). A swipe cancelled halfway (x 2 to 90). Jahre › „Tabellen-Import" with a file › back. Two forms at once (QA): in the throwaway copy, slow the GETs under `/finanzamt` by about 14 s (a middleware that sleeps); Finanzamt › „Sync", while it runs Übersicht › „Gebucht", and once Sync is done the Finanzamt tab › back. Stub, no form sent: Jahre › „Notiz" › back | Finanzamt lists the Buchung under „Gebucht" („Nachzahlung 2022" after „Sync"), with a new `GET /finanzamt` in the log and no back button left. The cancelled swipe stays on Sync with its notice (its `GET /finanzamt` may come already then; the next back shows that page). After the import: a new `GET /jahre`, with the imported years. „Notiz" › back: no new `GET /jahre`, same scroll position (a Jahre taller than the screen needs a throwaway copy of the stub). After a swipe back the element list places the page up to 44 pt too far left, though it is drawn right (also before the fix): a tap by name can miss there |
 | AB-8 | „Bearbeiten" › „Löschen" | Native alert „Wirklich löschen?" |
 | AB-9 (Rails) | „The Tabellen-Import files" above. Jahre › „Tabellen-Import", one file per field, tick „Probelauf" (it starts unticked), „Hochladen"; then „Noch einmal" without it; then from Finanzamt's „Tabellen-Import". Also „Hochladen" with no file | Each field shows its file's name; the sheet closes and the result is pushed onto the tab the sheet was opened from: „Probelauf: nichts gespeichert", then „Tabellen-Import" with „Angelegt: …". No file: the sheet stays with „Bitte mindestens eine CSV-Datei auswählen." and a ticked „Probelauf" stays ticked (Steuern keeps it since 99b6f1b). The stub ignores the files' content |
+| AB-19 (Rails) | „The Projektion and the Einnahmen" above | The estimate loads after the page, also preloaded, and is current after every form; without Invoicing the page says why there is none |
 | AB-10 | Jahre › „Notiz" › „Andere Seite" (https), then „E-Mail" and „Anrufen" | https: a Safari sheet inside the app (Close, address bar `example.com`). `mailto:` and `tel:`: the simulator has no Mail or Phone app, so nothing opens; the log shows `Failed to open URL mailto:…` (LaunchServices 115), i.e. the app did call `open`: `xcrun simctl spawn "$udid" log show --info --last 5m --predicate 'process == "Steuern" AND eventMessage CONTAINS "Failed to open URL"'` (Setup step 6's `bin/simulator log` doesn't show it: it comes from `com.apple.launchservices`) |
 | AB-11 | Open `/kaputt` through a link (or stop the stub) | „Keine Verbindung", „Erneut versuchen" reloads |
 | AB-12 | On the Übersicht, pull to refresh with `bin/mcp.py refresh` (Setup, step 5) | The page reloads: one more `GET /` in the stub's log |
@@ -180,3 +195,10 @@ One line per check: replace it when you run the check again, git keeps the older
 | FW-7, FW-7 (3xx), FW-12 | 2026-12-14, iPhone 17, stub |
 | FW-14 | 2026-12-14, iPhone 17; 2026-12-21, iPad Pro 13-inch, stub |
 | FW-13, old Keychain accounts | Not checkable on the simulator |
+| AB-19, step 1 (the estimate) | 2026-12-30, Rails, Steuern dbab683: iPhone 17 and iPad Pro 13-inch in portrait: Übersicht and Jahre, Jahre preloaded (no request at the tap), pull to refresh on both |
+| AB-19, step 2 (list and sheets, AB-6) | 2026-12-30, Rails: iPhone 17 („Bearbeiten" too); iPad Pro 13-inch in portrait: the list with its back button and „Neue Einnahme"; „Bearbeiten" there as a sheet too (seen by QA, same day) |
+| AB-19, step 3 (saved and refused, AB-6 (422)) | 2026-12-30, Rails: iPhone 17 and iPad Pro 13-inch in portrait: 422 stays in the sheet, „Zurück" after it, then 5.000,00 € saved with its notice |
+| AB-19, step 4 (delete, AB-8) | 2026-12-30, iPhone 17, Rails: „Cancel" sent nothing, „OK" deleted |
+| AB-19, step 5 (current after a form, AB-3, AB-18) | 2026-12-30, Rails: iPhone 17: saved › back button › Jahre tab; deleted › swipe back › Übersicht tab; with an Einnahme of 5000 the estimate went from 1.587,00 € to 2.373,00 € and back. Edited (QA, same day): the January Einnahme changed from 3.000 to 83.000 €, then „Zu den Jahren" and Übersicht tab › back both showed 24.947,70 € instead of 1.587,00 €, each with one new GET of the page and its estimate. iPad Pro 13-inch in portrait: saved › back button › Jahre tab |
+| AB-19, step 6 (a year from the table) | 2026-12-30, iPhone 17, Rails: 2025 opened as a sheet and saved |
+| AB-19, step 7 (no Invoicing) | 2026-12-30, iPhone 17, Rails: both pages |
