@@ -109,11 +109,11 @@ No further check by hand is asked for. The simulator has no real passcode lock, 
 | State | Result | Source |
 |---|---|---|
 | The widget after the token was pasted; locked iPhone | Works. Locked, it shows the made-up sample and no real figures. The Main Operator did not say whether that was the Today View or StandBy, nor how "Lock Screen Widgets" was set. | Seen here: Main Operator, build 48, reported 2026-12-22. Build 151 has the same widget: `git diff 738db07 ae9f2b0` over `FaelligWidget/`, `Shared/` and `Faellig.swift` is empty, and `project.yml` differs only in the Hotwire Native version and a comment. |
-| Locked, Today View and StandBy | Placeholder, no real figures | Seen in another app: invoicing-ios build 32 (2026-12-14), same entitlement, also draws a made-up sample as its placeholder (Blueprint `rails-companion-ios`, `reference/native-api.md`, "Device test, to be done once") |
+| Locked, and StandBy | Placeholder, no real figures. The source doesn't name the Today View. | Seen in another app: invoicing-ios build 32 (2026-12-14), same entitlement, also draws a made-up sample as its placeholder (Blueprint `rails-companion-ios`, `reference/native-api.md`, "Device test, to be done once") |
 | "Lock Screen Widgets" on and off | Not tested. Apple documents the entitlement as independent of the setting. | Documented by Apple |
 | After unlock | Real figures back, never „Steuern nicht erreichbar" | Seen in another app: invoicing-ios |
 | After a long lock (overnight) | Not tested on its own. A fault would show in daily use; the next refresh after about 30 minutes is the fallback. | Not tested |
 | Locked, a reload whose fetch fails | Not tested. Both outcomes (the last answer, or „Steuern nicht erreichbar") are acceptable. FW-12 covers the unlocked case on the simulator. | Not tested |
-| Mac: iPhone widgets | Not offered | Documented by Apple |
+| Mac: iPhone widgets | Not tested. Apple documents that the widget is not offered. | Documented by Apple |
 
 Test on an iPhone again when the entitlement, the placeholder or the cache changes: one look at the locked widget.
