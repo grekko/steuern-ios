@@ -89,10 +89,11 @@ Against the local Steuern. A page counts as current only when the Rails log show
 
 1. Launch, let the tabs preload: the log shows `GET /projektionen` before Jahre was opened. Tap Jahre: figures, not „…", and no request. Pull to refresh on both pages: the page and its estimate again.
 2. Übersicht › „Einnahmen eintragen": the list with a back button. Back without a form: the Übersicht at once, no request. „Neue Einnahme" and „Bearbeiten" open as sheets.
-3. „Neue Einnahme" with the Betrag 99999999999: `POST` 422, the sheet stays with the error (an empty Betrag sends nothing, WebKit stops it). „Zurück" closes the sheet; the list is there once. Again with 5000: the list shows it and „Einnahme angelegt.".
-   - Use 5000, not a small Betrag: one dated today counts only in „bisher" until that passes the estimate from the full months, so the estimate can rightly stay the same.
+3. „Neue Einnahme" with the Betrag 99999999999: `POST` 422, the sheet stays with the error (an empty Betrag sends nothing, WebKit stops it). „Zurück" closes the sheet; the list is there once. Again with 200000: the list shows it and „Einnahme angelegt.".
+   - Use 200000, not a small Betrag: Steuern scales up only the complete months, so an Einnahme dated today changes the estimate only once the income so far is higher than that (`Projektion#hochrechnen`). 5000 does it only from about 10 December; 200000 did on all nine dates QA tried from February to December.
+   - In January the Übersicht shows last year's Projektion: date the Einnahme in last year (QA: 5000 dated 20 January 2026 changed it on 5 January 2027).
 4. Jahre › „Einnahmen eintragen" › „Bearbeiten" › „Einnahme löschen": the alert „Einnahme löschen?". „Cancel" sends nothing and the sheet stays; „OK" sends the `DELETE`, the sheet closes, „Einnahme gelöscht.".
-5. After step 3 and after step 4: back (button, and a swipe from the left edge), then the other tab. Also „Bearbeiten" › „Speichern" › „Zu den Jahren", then the Übersicht tab › back. One new GET of each page and its estimate, with the new figure.
+5. After step 3 and after step 4: back (button, and a swipe from the left edge), then the other tab. Also „Bearbeiten" with a changed Betrag › „Speichern" › „Zu den Jahren", then the Übersicht tab › back. One new GET of each page and its estimate, with the new figure.
 6. Jahre, once the estimate is there: swipe the table left (`swipe_on_screen` with `"direction": "left", "x": 330, "y": 450, "distance": 150`), tap 2025: the sheet „Jahr 2025". „Speichern": „Jahr 2025 gespeichert." and the estimate again.
 7. Stop the stub on 4999, pull to refresh on both pages: they open, with „Noch keine Schätzung" and „Invoicing ist gerade nicht erreichbar.".
 
@@ -195,9 +196,9 @@ One line per check: replace it when you run the check again, git keeps the older
 | FW-14 | 2026-12-14, iPhone 17; 2026-12-21, iPad Pro 13-inch, stub |
 | FW-13, old Keychain accounts | Not checkable on the simulator |
 | AB-19, step 1 (the estimate) | 2026-12-30, Rails, Steuern dbab683: iPhone 17 and iPad Pro 13-inch in portrait: Übersicht and Jahre, Jahre preloaded (no request at the tap), pull to refresh on both |
-| AB-19, step 2 (list and sheets, AB-6) | 2026-12-30, Rails: iPhone 17 („Bearbeiten" too); iPad Pro 13-inch in portrait: the list with its back button and „Neue Einnahme" |
+| AB-19, step 2 (list and sheets, AB-6) | 2026-12-30, Rails: iPhone 17 („Bearbeiten" too); iPad Pro 13-inch in portrait: the list with its back button and „Neue Einnahme"; „Bearbeiten" there as a sheet too (seen by QA, same day) |
 | AB-19, step 3 (saved and refused, AB-6 (422)) | 2026-12-30, Rails: iPhone 17 and iPad Pro 13-inch in portrait: 422 stays in the sheet, „Zurück" after it, then 5.000,00 € saved with its notice |
 | AB-19, step 4 (delete, AB-8) | 2026-12-30, iPhone 17, Rails: „Cancel" sent nothing, „OK" deleted |
-| AB-19, step 5 (current after a form, AB-3, AB-18) | 2026-12-30, Rails: iPhone 17: saved › back button › Jahre tab; deleted › swipe back › Übersicht tab; the estimate went from 1.587,00 € to 2.373,00 € and back. Edited with an unchanged Betrag › „Zu den Jahren" › Übersicht tab › back: both pages and their estimates were requested anew. iPad Pro 13-inch in portrait: saved › back button › Jahre tab |
+| AB-19, step 5 (current after a form, AB-3, AB-18) | 2026-12-30, Rails: iPhone 17: saved › back button › Jahre tab; deleted › swipe back › Übersicht tab; with an Einnahme of 5000 the estimate went from 1.587,00 € to 2.373,00 € and back. Edited (QA, same day): the January Einnahme changed from 3.000 to 83.000 €, then „Zu den Jahren" and Übersicht tab › back both showed 24.947,70 € instead of 1.587,00 €, each with one new GET of the page and its estimate. iPad Pro 13-inch in portrait: saved › back button › Jahre tab |
 | AB-19, step 6 (a year from the table) | 2026-12-30, iPhone 17, Rails: 2025 opened as a sheet and saved |
 | AB-19, step 7 (no Invoicing) | 2026-12-30, iPhone 17, Rails: both pages |
