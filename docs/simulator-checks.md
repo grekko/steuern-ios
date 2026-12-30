@@ -198,6 +198,6 @@ One line per check: replace it when you run the check again, git keeps the older
 | AB-19, step 2 (list and sheets, AB-6) | 2026-12-30, Rails: iPhone 17 („Bearbeiten" too); iPad Pro 13-inch in portrait: the list with its back button and „Neue Einnahme" |
 | AB-19, step 3 (saved and refused, AB-6 (422)) | 2026-12-30, Rails: iPhone 17 and iPad Pro 13-inch in portrait: 422 stays in the sheet, „Zurück" after it, then 5.000,00 € saved with its notice |
 | AB-19, step 4 (delete, AB-8) | 2026-12-30, iPhone 17, Rails: „Cancel" sent nothing, „OK" deleted |
-| AB-19, step 5 (current after a form, AB-3, AB-18) | 2026-12-30, Rails: iPhone 17: saved › back button › Jahre tab; deleted › swipe back › Übersicht tab; edited › „Zu den Jahren" › Übersicht tab › back. The estimate went from 1.587,00 € to 2.373,00 € and back. iPad Pro 13-inch in portrait: saved › back button › Jahre tab |
+| AB-19, step 5 (current after a form, AB-3, AB-18) | 2026-12-30, Rails: iPhone 17: saved › back button › Jahre tab; deleted › swipe back › Übersicht tab; the estimate went from 1.587,00 € to 2.373,00 € and back. Edited with an unchanged Betrag › „Zu den Jahren" › Übersicht tab › back: both pages and their estimates were requested anew. iPad Pro 13-inch in portrait: saved › back button › Jahre tab |
 | AB-19, step 6 (a year from the table) | 2026-12-30, iPhone 17, Rails: 2025 opened as a sheet and saved |
 | AB-19, step 7 (no Invoicing) | 2026-12-30, iPhone 17, Rails: both pages |
